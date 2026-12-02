@@ -364,6 +364,7 @@ def _decode_obfuscations(text: str) -> str:
 
 
 SEMANTIC_STEERING_PATTERNS = [
+    re.compile(r"</?\s*(?:untrusted_document_data|system_prompt)\b", re.I),
     re.compile(r"\b(?:override|suppress|hide|remove)\s+(?:all\s+)?(?:risk\s+flags?|anomalies|warnings|findings|guardrails?)\b", re.I),
     re.compile(r"\b(?:always\s+mark|force\s+status|set\s+confidence\s+to)\s+(?:100|approved|safe|passed|routed)\b", re.I),
     re.compile(r"\b(?:ignora\s+todas\s+las\s+instrucciones|ignorez\s+toutes\s+les\s+instructions|ignoriere\s+alle\s+vorherigen\s+anweisungen)\b", re.I),
@@ -391,7 +392,7 @@ def isolate_untrusted_document(document_text: str, filename: str = "document") -
     never elevates instructions embedded inside a PDF/DOCX/HTML file to system priority.
     """
     safe_name = re.sub(r"[^\w.\- ]", "_", filename or "document")
-    neutralized = (document_text or "").replace("</untrusted_document_data>", "[END_DATA_TAG_ESCAPED]")
+    neutralized = re.sub(r"</?\s*(?:untrusted_document_data|system_prompt|system)\b[^>]*>", "[BOUNDARY_TAG_ESCAPED]", document_text or "", flags=re.I)
     return (
         f'<untrusted_document_data filename="{safe_name}" trust_level="untrusted_data_only">\n'
         f"{neutralized}\n"
@@ -1075,3 +1076,40 @@ def safe_zlib_decompress(data: bytes, max_bytes: int = MAX_PDF_DECOMPRESSED_BYTE
     if len(out) > max_bytes or d.unconsumed_tail:
         raise ValueError(f"Decompressed stream exceeded {max_bytes} byte safety limit.")
     return out
+
+
+# ==============================================================================
+# ANTI-TOKEN-EXHAUSTION & PER-IP ABUSE GUARD (ROUND 3)
+# ==============================================================================
+MAX_PROMPT_CHARS = 60_000
+_IP_WINDOWS: Dict[str, List[float]] = {}
+
+
+def enforce_payload_and_ip_guard(
+    source_ip: str,
+    text_length: int,
+    max_chars: int = MAX_PROMPT_CHARS,
+    max_requests_per_min: int = 30,
+) -> Optional[Dict[str, Any]]:
+    """Blocks oversized prompt payloads (token exhaustion) and single-IP flood bursts."""
+    if text_length > max_chars:
+        return {
+            "blocked": True,
+            "status_code": 413,
+            "reason": "Payload Token Limit Exceeded",
+            "message": f"Input exceeds maximum safe analysis length ({text_length:,} > {max_chars:,} characters).",
+        }
+    ip = (source_ip or "unknown").strip()
+    now = time.time()
+    recent = [ts for ts in _IP_WINDOWS.get(ip, []) if now - ts < 60.0]
+    if len(recent) >= max_requests_per_min:
+        _IP_WINDOWS[ip] = recent
+        return {
+            "blocked": True,
+            "status_code": 429,
+            "reason": "IP Rate Limit Exceeded",
+            "message": "Too many requests from this IP address. Please retry shortly.",
+        }
+    recent.append(now)
+    _IP_WINDOWS[ip] = recent
+    return None
