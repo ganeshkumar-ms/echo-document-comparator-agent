@@ -159,11 +159,7 @@ function GuardrailAlertCard({ data, guardrails }) {
   );
 }
 
-export default function EchoResultCard({ data, guardrails: propGuardrails }) {
-  if (data?.rejected || data?.rejection_details || guardrails?.status === 'BLOCKED') {
-    return <GuardrailAlertCard data={data} guardrails={guardrails} />
-  }
-
+function _InnerEchoResultCard({ data, guardrails: propGuardrails }) {
   if (!data) return null
 
   const guardrails = propGuardrails || data?.guardrails || {}
@@ -1341,4 +1337,12 @@ ${nextSteps.map(s => `- ${s}`).join('\n')}`
       )}
     </div>
   )
+}
+
+export default function EchoResultCard(props) {
+  const g = props?.guardrails || props?.data?.guardrails;
+  if (props?.data?.rejected || props?.data?.rejection_details || g?.status === 'BLOCKED') {
+    return <GuardrailAlertCard data={props?.data} guardrails={g} />;
+  }
+  return <_InnerEchoResultCard {...props} />;
 }
