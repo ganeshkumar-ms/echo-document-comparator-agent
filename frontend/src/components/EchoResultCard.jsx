@@ -84,11 +84,13 @@ function formatBytes(bytes) {
 function GuardrailAlertCard({ data, guardrails }) {
   const rd = data?.rejection_details || {};
   const g = guardrails || data?.guardrails || {};
-  const title = rd.title || (g.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Security Guardrail Triggered');
-  const code = rd.reason_code || g.action || g.triggered_rule || 'BLOCKED';
+  const rawTitle = rd.title || (g.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Security Guardrail Triggered');
+  const rawCode = rd.reason_code || g.action || g.triggered_rule || 'BLOCKED';
+  const fname = rd.filename || data?.document?.filename || '';
+  const title = fname ? `File Not Accepted — ${rawTitle}` : rawTitle;
+  const code = String(rawCode).replace(/_(BLOCKED|DETECTED|EXCEEDED|FILE)$/g, '').replace(/_/g, ' ');
   const reason = rd.reason || data?.message || 'This request could not be processed due to security policy.';
   const fix = rd.how_to_fix || '';
-  const fname = rd.filename || data?.document?.filename || '';
   const sizeBytes = rd.size_bytes ?? data?.document?.size;
   const sizeLabel = typeof sizeBytes === 'number'
     ? (sizeBytes < 1024 ? `${sizeBytes} B` : sizeBytes < 1048576 ? `${(sizeBytes / 1024).toFixed(1)} KB` : `${(sizeBytes / 1048576).toFixed(2)} MB`)
