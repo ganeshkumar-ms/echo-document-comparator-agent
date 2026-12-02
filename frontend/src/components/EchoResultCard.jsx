@@ -80,7 +80,90 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+
+function GuardrailAlertCard({ data, guardrails }) {
+  const rd = data?.rejection_details || {};
+  const g = guardrails || data?.guardrails || {};
+  const title = rd.title || (g.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Security Guardrail Triggered');
+  const code = rd.reason_code || g.action || g.triggered_rule || 'BLOCKED';
+  const reason = rd.reason || data?.message || 'This request could not be processed due to security policy.';
+  const fix = rd.how_to_fix || '';
+  const fname = rd.filename || data?.document?.filename || '';
+  const sizeBytes = rd.size_bytes ?? data?.document?.size;
+  const sizeLabel = typeof sizeBytes === 'number'
+    ? (sizeBytes < 1024 ? `${sizeBytes} B` : sizeBytes < 1048576 ? `${(sizeBytes / 1024).toFixed(1)} KB` : `${(sizeBytes / 1048576).toFixed(2)} MB`)
+    : '';
+
+  return (
+    <div style={{
+      border: '1px solid rgba(248, 113, 113, 0.42)',
+      background: 'linear-gradient(135deg, rgba(127, 29, 29, 0.24), rgba(7, 24, 42, 0.95))',
+      borderRadius: '14px',
+      padding: '14px 16px',
+      color: '#eef6ff',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '10px',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '14px', color: '#fecaca' }}>
+          <span aria-hidden="true">🛡️</span>
+          <span>{title}</span>
+        </div>
+        <span style={{
+          fontSize: '10.5px',
+          fontWeight: 700,
+          letterSpacing: '0.04em',
+          padding: '2px 8px',
+          borderRadius: '999px',
+          background: 'rgba(248, 113, 113, 0.16)',
+          border: '1px solid rgba(248, 113, 113, 0.45)',
+          color: '#fca5a5',
+        }}>
+          {code}
+        </span>
+      </div>
+      {fname && (
+        <div style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '6px',
+          alignSelf: 'flex-start',
+          fontSize: '11.5px',
+          padding: '3px 9px',
+          borderRadius: '8px',
+          background: 'rgba(15, 23, 42, 0.7)',
+          border: '1px solid rgba(148, 163, 184, 0.25)',
+          color: '#cbd5e1',
+        }}>
+          <span>📄 {fname}{sizeLabel ? ` · ${sizeLabel}` : ''}</span>
+        </div>
+      )}
+      <div style={{ fontSize: '13px', lineHeight: 1.55, color: '#e2e8f0' }}>
+        {reason}
+      </div>
+      {fix && (
+        <div style={{
+          fontSize: '12px',
+          lineHeight: 1.45,
+          color: '#bae6fd',
+          background: 'rgba(56, 189, 248, 0.08)',
+          borderLeft: '3px solid #38bdf8',
+          padding: '7px 10px',
+          borderRadius: '6px',
+        }}>
+          {fix}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function EchoResultCard({ data, guardrails: propGuardrails }) {
+  if (data?.rejected || data?.rejection_details || guardrails?.status === 'BLOCKED') {
+    return <GuardrailAlertCard data={data} guardrails={guardrails} />
+  }
+
   if (!data) return null
 
   const guardrails = propGuardrails || data?.guardrails || {}
