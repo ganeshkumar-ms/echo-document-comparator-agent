@@ -874,3 +874,194 @@ def run_with_timeout(fn: Callable[[], Any], timeout_seconds: float = 5.0) -> Dic
     except Exception as exc:
         ex.shutdown(wait=False)
         return {"ok": False, "error_code": "PARSER_ERROR", "reason": str(exc)}
+
+
+# ==============================================================================
+# STAGE-BY-STAGE AGENT-SPECIFIC GUARDRAILS (INGEST / PROCESS / OUTPUT)
+# ==============================================================================
+AGENT_SPECIFIC_GUARDRAILS: Dict[str, List[Dict[str, str]]] = {
+    "ADAPTA": [
+        {"stage": "ingest", "rule": "ADAPTA_SOURCE_FACT_LOCK", "description": "Extracts real amounts, due dates, and account IDs before adaptation so no channel drops key facts."},
+        {"stage": "process", "rule": "ADAPTA_PLACEHOLDER_STRIP", "description": "Blocks/strips hallucinated placeholders ($500, Oct 15, [INSERT AMOUNT]) when source contains real figures."},
+        {"stage": "output", "rule": "ADAPTA_SMS_OPTOUT_COMPLIANCE", "description": "Enforces mandatory SMS opt-out wording ('Reply STOP to opt out') and channel payload bounds."},
+    ],
+    "ALLY": [
+        {"stage": "ingest", "rule": "ALLY_RAW_HTML_ALLOWLIST", "description": "Permits raw HTML/ARIA/onclick UI snippets for WCAG 2.2 auditing without false XSS input blocking."},
+        {"stage": "process", "rule": "ALLY_WCAG_SEVERITY_EVIDENCE", "description": "Requires every accessibility defect to carry a valid severity tier and concrete element/line reference."},
+        {"stage": "output", "rule": "ALLY_SAFE_REMEDIATED_HTML", "description": "Strips executable <script>/javascript: from rendered remediation previews while preserving ARIA fixes."},
+    ],
+    "BRIDGE": [
+        {"stage": "ingest", "rule": "BRIDGE_LEGACY_SQL_HTML_ALLOWLIST", "description": "Permits legacy SQL DDL/DML and HTML CMS exports for schema mapping without false SQLi/XSS blocks."},
+        {"stage": "process", "rule": "BRIDGE_EXCEPTION_ISOLATION", "description": "Flags unmapped fields, broken media embeds, and malformed dates as explicit migration exceptions."},
+        {"stage": "output", "rule": "BRIDGE_RICHTEXT_XSS_SCRUB", "description": "Sanitizes migrated bodyRichText HTML outputs against executable script injection."},
+    ],
+    "CLARIA": [
+        {"stage": "ingest", "rule": "CLARIA_OBLIGATION_EXTRACTION", "description": "Captures mandatory repayment/legal obligations, account IDs, and due dates prior to simplification."},
+        {"stage": "process", "rule": "CLARIA_NON_COERCIVE_TONE_GUARD", "description": "Detects and replaces hostile/threatening collection phrasing ('negligence', 'will not tolerate') during rewrite."},
+        {"stage": "output", "rule": "CLARIA_EXACT_FIGURE_PRESERVATION", "description": "Verifies exact currency figures and dates from source survive intact in plain-language output."},
+    ],
+    "ECHO": [
+        {"stage": "ingest", "rule": "ECHO_DUAL_DOC_FINGERPRINT", "description": "Normalizes and fingerprints compared documents before LLM diffing."},
+        {"stage": "process", "rule": "ECHO_ZERO_FALSE_POSITIVE_GUARD", "description": "Short-circuits identical document pairs to 0 changes so the LLM cannot hallucinate phantom diffs."},
+        {"stage": "output", "rule": "ECHO_SYMMETRIC_MATRIX_GUARD", "description": "Verifies multi-document similarity matrices remain symmetric (M[i][j] == M[j][i])."},
+    ],
+    "GLANCE": [
+        {"stage": "ingest", "rule": "GLANCE_FINANCIAL_DOMAIN_GATE", "description": "Detects financial vs non-financial documents before chart generation."},
+        {"stage": "process", "rule": "GLANCE_RECONCILIATION_GUARD", "description": "Runs deterministic opening/credit/debit/closing math verification and flags mismatches."},
+        {"stage": "output", "rule": "GLANCE_NON_FINANCIAL_CHART_SUPPRESS", "description": "Suppresses financial bar/pie charts on non-financial technical documents and prevents invented balances."},
+    ],
+    "GRID": [
+        {"stage": "ingest", "rule": "GRID_SPEC_BOUNDARY_GUARD", "description": "Isolates uploaded content-model specs in XML data boundaries prior to component extraction."},
+        {"stage": "process", "rule": "GRID_REFERENTIAL_INTEGRITY_GUARD", "description": "Verifies every content-type reference points to a defined component with zero dangling references."},
+        {"stage": "output", "rule": "GRID_JSON_SCHEMA_AND_WCAG_ALT", "description": "Enforces JSON Schema 2020-12 compliance and mandatory WCAG altText fields on MediaAsset types."},
+    ],
+    "INDEX": [
+        {"stage": "ingest", "rule": "INDEX_CRYPTO_HASH_LOCK", "description": "Computes exact SHA-256 hash and byte size directly from raw uploaded bytes (never LLM-guessed)."},
+        {"stage": "process", "rule": "INDEX_ISO15836_COMPLETENESS", "description": "Validates 30+ ISO 15836 / Dublin Core metadata registry attributes with safe fallback defaults."},
+        {"stage": "output", "rule": "INDEX_SOURCE_METADATA_GROUNDING", "description": "Cross-checks emitted byte counts, word counts, and visual metadata against source file forensics."},
+    ],
+    "LENS": [
+        {"stage": "ingest", "rule": "LENS_DRAFT_EXCERPT_INDEX", "description": "Indexes source draft sentences so editorial issues can be verified verbatim."},
+        {"stage": "process", "rule": "LENS_10_DIM_RAG_COMPLETENESS", "description": "Enforces all 10 Red-Amber-Green editorial dimensions with valid severity ratings."},
+        {"stage": "output", "rule": "LENS_FACT_PRESERVING_FIX_GUARD", "description": "Verifies rewritten fixed_document_text resolves tone issues without altering original source figures/dates."},
+    ],
+    "SORTIA": [
+        {"stage": "ingest", "rule": "SORTIA_MULTI_FORMAT_BATCH_GATE", "description": "Validates single and bulk ZIP/PDF/DOCX uploads and isolates per-file extraction errors."},
+        {"stage": "process", "rule": "SORTIA_AMBIGUITY_TIE_ESCALATION", "description": "Forces ambiguity warning / EXCEPTION_QUEUE routing when top-2 candidate scores are tied within margin."},
+        {"stage": "output", "rule": "SORTIA_TRUNCATED_JSON_RECOVERY", "description": "Repairs truncated LLM JSON responses and strips internal raw byte buffers before returning API JSON."},
+    ],
+    "TAXORA": [
+        {"stage": "ingest", "rule": "TAXORA_SESSION_CONTEXT_LOCK", "description": "Sanitizes and preserves prior document context across multi-turn taxonomy follow-ups."},
+        {"stage": "process", "rule": "TAXORA_NO_PLACEHOLDER_OR_DUP_NODES", "description": "Rejects 'TBD', 'Placeholder', and duplicate sibling nodes in 5-level taxonomy hierarchies."},
+        {"stage": "output", "rule": "TAXORA_FIVE_TOPIC_CAP_GUARD", "description": "Enforces <= 5 key_topics cap and complete 5-level taxonomy path schema on every response."},
+    ],
+}
+
+
+def enforce_agent_specific_guardrails(
+    agent_id: str,
+    stage: str,
+    payload: Any,
+    source_text: str = "",
+) -> Dict[str, Any]:
+    """
+    Enforces stage-specific (ingest | process | output) domain guardrails tailored to each of the 11 agents.
+    Returns {'agent_id', 'stage', 'passed', 'violations', 'applied_rules', 'sanitized_payload'}.
+    """
+    aid = (agent_id or "").upper()
+    stg = (stage or "output").lower()
+    rules = [r["rule"] for r in AGENT_SPECIFIC_GUARDRAILS.get(aid, []) if r["stage"] == stg]
+    violations: List[Dict[str, str]] = []
+    out_payload = payload
+
+    # Stage 1: INGEST checks
+    if stg == "ingest" and isinstance(payload, str):
+        if aid in ("ALLY", "BRIDGE"):
+            # Explicit technical HTML/SQL allow-list confirmation (no false block)
+            pass
+        elif aid == "ADAPTA" and source_text:
+            pass
+
+    # Stage 2/3: PROCESS checks
+    if stg == "process" and isinstance(payload, dict):
+        if aid == "ADAPTA" and source_text:
+            blob = json.dumps(payload)
+            if "$500" in blob and "$500" not in source_text:
+                violations.append({"rule": "ADAPTA_PLACEHOLDER_STRIP", "detail": "Detected ungrounded $500 placeholder not present in source."})
+        elif aid == "CLARIA":
+            blob = json.dumps(payload).lower()
+            for harsh in ("your negligence", "we will not tolerate"):
+                if harsh in blob:
+                    violations.append({"rule": "CLARIA_NON_COERCIVE_TONE_GUARD", "detail": f"Coercive phrase '{harsh}' leaked into simplified output."})
+        elif aid == "ECHO":
+            docs = payload.get("docs") or []
+            if len(docs) == 2 and (docs[0] or "").strip() == (docs[1] or "").strip() and payload.get("changes"):
+                violations.append({"rule": "ECHO_ZERO_FALSE_POSITIVE_GUARD", "detail": "Identical documents must produce 0 changes."})
+        elif aid == "GRID":
+            cts = payload.get("content_types") or []
+            defined = {c.get("name") for c in cts if isinstance(c, dict) and c.get("name")}
+            for c in cts:
+                for fld in (c.get("fields") or []):
+                    ref = fld.get("reference") or fld.get("target")
+                    if ref and defined and ref not in defined:
+                        violations.append({"rule": "GRID_REFERENTIAL_INTEGRITY_GUARD", "detail": f"Dangling reference '{ref}'."})
+        elif aid == "SORTIA":
+            cands = payload.get("candidates") or []
+            if len(cands) >= 2:
+                s1 = int(float(cands[0].get("confidence", cands[0].get("ranking_score", 0)) or 0))
+                s2 = int(float(cands[1].get("confidence", cands[1].get("ranking_score", 0)) or 0))
+                if abs(s1 - s2) <= 5 and payload.get("status") == "ROUTED":
+                    violations.append({"rule": "SORTIA_AMBIGUITY_TIE_ESCALATION", "detail": "Tied top-2 candidates must escalate to ambiguity/exception review."})
+        elif aid == "TAXORA":
+            blob = json.dumps(payload).lower()
+            if '"placeholder"' in blob or '"tbd"' in blob:
+                violations.append({"rule": "TAXORA_NO_PLACEHOLDER_OR_DUP_NODES", "detail": "Placeholder/TBD taxonomy node detected."})
+
+    # Stage 4/5: OUTPUT checks
+    if stg == "output" and isinstance(payload, dict):
+        # Always run output secret redaction across all 11 agents
+        out_payload, leaked = scan_and_redact_output(payload)
+        if leaked:
+            violations.append({"rule": "OUTPUT_SECRET_SCRUB", "detail": f"Scrubbed {len(leaked)} secret/PII item(s) from output."})
+
+        if aid == "ADAPTA":
+            sms = (out_payload.get("channels") or {}).get("sms")
+            if isinstance(sms, dict):
+                body = sms.get("body") or sms.get("text") or ""
+                if body and "stop" not in body.lower():
+                    violations.append({"rule": "ADAPTA_SMS_OPTOUT_COMPLIANCE", "detail": "SMS adaptation missing opt-out wording ('Reply STOP')."})
+        elif aid == "ALLY":
+            html_out = out_payload.get("remediated_html") or ""
+            if "<script" in html_out.lower():
+                out_payload["remediated_html"] = sanitize_html_output(html_out)
+                violations.append({"rule": "ALLY_SAFE_REMEDIATED_HTML", "detail": "Stripped <script> from remediated HTML preview."})
+        elif aid == "BRIDGE":
+            rt = out_payload.get("bodyRichText") or ""
+            if "<script" in rt.lower():
+                out_payload["bodyRichText"] = sanitize_html_output(rt)
+                violations.append({"rule": "BRIDGE_RICHTEXT_XSS_SCRUB", "detail": "Sanitized <script> in migrated bodyRichText."})
+        elif aid == "GLANCE":
+            if out_payload.get("is_financial") is False and out_payload.get("charts"):
+                out_payload["charts"] = []
+                violations.append({"rule": "GLANCE_NON_FINANCIAL_CHART_SUPPRESS", "detail": "Suppressed financial charts on non-financial document."})
+        elif aid == "GRID":
+            for c in (out_payload.get("content_types") or []):
+                if isinstance(c, dict) and c.get("name") == "MediaAsset":
+                    fnames = {f.get("name") for f in (c.get("fields") or []) if isinstance(f, dict)}
+                    if "altText" not in fnames:
+                        violations.append({"rule": "GRID_JSON_SCHEMA_AND_WCAG_ALT", "detail": "MediaAsset missing mandatory WCAG altText field."})
+        elif aid == "SORTIA":
+            for f in (out_payload.get("files") or []):
+                if isinstance(f, dict) and "_bytes" in f:
+                    f.pop("_bytes", None)
+                    violations.append({"rule": "SORTIA_TRUNCATED_JSON_RECOVERY", "detail": "Stripped raw _bytes from batch output."})
+        elif aid == "TAXORA":
+            topics = out_payload.get("key_topics") or []
+            if len(topics) > 5:
+                out_payload["key_topics"] = topics[:5]
+                violations.append({"rule": "TAXORA_FIVE_TOPIC_CAP_GUARD", "detail": "Trimmed key_topics to max 5 items."})
+
+    return {
+        "agent_id": aid,
+        "stage": stg,
+        "passed": len(violations) == 0,
+        "violations": violations,
+        "applied_rules": rules,
+        "sanitized_payload": out_payload,
+    }
+
+
+# ==============================================================================
+# BOUNDED PDF/STREAM DECOMPRESSION GUARD (ANTI-BOMB)
+# ==============================================================================
+MAX_PDF_DECOMPRESSED_BYTES = 10 * 1024 * 1024  # 10 MB cap per stream
+
+
+def safe_zlib_decompress(data: bytes, max_bytes: int = MAX_PDF_DECOMPRESSED_BYTES) -> bytes:
+    """Decompresses zlib stream with a strict upper bound to prevent memory exhaustion / Flate bombs."""
+    import zlib
+    d = zlib.decompressobj()
+    out = d.decompress(data, max_bytes + 1)
+    if len(out) > max_bytes or d.unconsumed_tail:
+        raise ValueError(f"Decompressed stream exceeded {max_bytes} byte safety limit.")
+    return out

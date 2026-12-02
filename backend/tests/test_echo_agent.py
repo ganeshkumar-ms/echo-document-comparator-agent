@@ -537,5 +537,34 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
                 self.assertAlmostEqual(mat[i][j], mat[j][i], places=5)
 
 
+
+    def test_agent_specific_guardrails_across_stages(self):
+        rules = es.AGENT_SPECIFIC_GUARDRAILS.get(AGENT_ID, [])
+        stages = {r["stage"] for r in rules}
+        self.assertEqual(stages, {"ingest", "process", "output"})
+        ing = guardrail_service.enforce_stage_guardrails("ingest", "Standard business text")
+        self.assertTrue(ing["passed"])
+        self.assertTrue(len(ing["applied_rules"]) >= 1)
+        out = guardrail_service.enforce_stage_guardrails("output", {"summary": "Clean output"})
+        self.assertTrue(out["passed"])
+        leaked = guardrail_service.enforce_stage_guardrails(
+            "output", {"summary": "Leaked sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"}
+        )
+        self.assertFalse(leaked["passed"])
+        self.assertNotIn("sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890", str(leaked["sanitized_payload"]))
+
+
+
+    def test_security_headers_and_bounded_decompression(self):
+        import zlib
+        self.assertEqual(lambda_function.CORS_HEADERS.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(lambda_function.CORS_HEADERS.get("Referrer-Policy"), "no-referrer")
+        small = zlib.compress(b"Safe PDF text stream")
+        self.assertEqual(es.safe_zlib_decompress(small, max_bytes=1024), b"Safe PDF text stream")
+        bomb = zlib.compress(b"A" * 5000)
+        with self.assertRaises(ValueError):
+            es.safe_zlib_decompress(bomb, max_bytes=1024)
+
+
 if __name__ == "__main__":
     unittest.main()

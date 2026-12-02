@@ -182,3 +182,9 @@ def build_safe_history(history: Optional[List[Dict[str, Any]]], max_turns: int =
         cleaned, _ = redact_sensitive_identifiers(content)
         safe.append({"role": role, "content": cleaned})
     return safe
+
+
+def enforce_stage_guardrails(stage: str, payload, source_text: str = "") -> Dict[str, Any]:
+    """Enforces stage-by-stage (ingest | process | output) agent-specific guardrails."""
+    from services.enterprise_security import enforce_agent_specific_guardrails
+    return enforce_agent_specific_guardrails(AGENT_ID, stage, payload, source_text=source_text)
