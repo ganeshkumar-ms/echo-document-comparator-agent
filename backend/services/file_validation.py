@@ -122,14 +122,7 @@ def _build_rejection(
     supported_line = f"• Supported Formats for {agent_name}: {supported}\n" if is_format_issue else ""
     reason_label = "Security Policy Violation" if ("CREDENTIAL" in reason_code or "SECRET" in reason_code) else "Reason for Rejection"
 
-    message = (
-        f"File Not Accepted — {title}\n\n"
-        f"• File: {filename} ({detected_type}, {_human_size(size_bytes)})\n"
-        f"• {reason_label}: {why}\n"
-        f"• Technical Details: {technical_detail}\n"
-        f"{supported_line}"
-        f"• How to Fix & Re-upload: {how_to_fix}"
-    )
+    message = f"{title}: {why}"
     return {
         'rejected': True,
         'reason_code': reason_code,

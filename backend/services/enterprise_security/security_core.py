@@ -30,133 +30,16 @@ FRAMEWORK_VERSION = "2.0.0"
 # ==============================================================================
 # MODEL VERSION GOVERNANCE REGISTRY (#14)
 # ==============================================================================
-APPROVED_MODELS: Dict[str, Dict[str, str]] = {
-    "us.amazon.nova-lite-v1:0": {"tier": "primary-fast", "provider": "amazon", "status": "APPROVED"},
-    "us.amazon.nova-pro-v1:0": {"tier": "primary-deep", "provider": "amazon", "status": "APPROVED"},
-    "amazon.nova-pro-v1:0": {"tier": "primary-deep", "provider": "amazon", "status": "APPROVED"},
-    "amazon.nova-lite-v1:0": {"tier": "primary-fast", "provider": "amazon", "status": "APPROVED"},
-    "us.anthropic.claude-3-haiku-20240307-v1:0": {"tier": "fallback", "provider": "anthropic", "status": "APPROVED"},
-    "anthropic.claude-3-haiku-20240307-v1:0": {"tier": "fallback", "provider": "anthropic", "status": "APPROVED"},
-}
-
-
-def validate_model_governance(model_id: str) -> Dict[str, Any]:
-    meta = APPROVED_MODELS.get(model_id)
-    if not meta or meta.get("status") != "APPROVED":
-        return {
-            "valid": False,
-            "model_id": model_id,
-            "reason": f"Model '{model_id}' is not in the approved Enterprise Model Governance Registry.",
-        }
-    return {"valid": True, "model_id": model_id, **meta}
 
 
 # ==============================================================================
 # RBAC, TENANT ISOLATION & AGENT PERMISSION BOUNDARIES (#3, #4, #5)
 # ==============================================================================
-ROLE_PERMISSIONS: Dict[str, Set[str]] = {
-    "viewer": {"read", "view", "view_document", "health"},
-    "analyst": {"read", "view", "view_document", "health", "upload", "analyze", "export"},
-    "approver": {"read", "view", "view_document", "health", "upload", "analyze", "export", "approve_high_risk", "approve_publish"},
-    "admin": {"read", "view", "view_document", "health", "upload", "analyze", "export", "approve_high_risk", "approve_publish", "manage_policy", "configure_guardrails", "delete"},
-}
-
-AGENT_ALLOWED_ACTIONS: Dict[str, Set[str]] = {
-    "CLARIA": {"simplify", "redesign", "highlight", "export_pdf", "export_docx", "view_document", "health"},
-    "LENS": {"review", "audit_10_dim", "generate_fixed_doc", "diff", "view_document", "health"},
-    "INDEX": {"tag", "extract_metadata", "export_csv", "export_json", "view_document", "health"},
-    "ADAPTA": {"adapt", "multilingual_adapt", "approve_channel", "export_payload", "view_document", "health"},
-    "GLANCE": {"analyze", "extract_balances", "clarity_score", "view_document", "health"},
-    "SORTIA": {"classify", "bulk_classify", "route_ambiguity", "view_document", "health"},
-    "ECHO": {"compare", "clause_diff", "semantic_delta", "view_document", "health"},
-    "ALLY": {"review", "wcag_audit", "fetch_public_url", "remediate_markup", "view_document", "health"},
-    "TAXORA": {"taxonomize", "classify", "load_taxonomy", "feedback", "view_document", "health"},
-    "BRIDGE": {"migrate", "map_schema", "transform_cms", "view_document", "health"},
-    "GRID": {"model", "extract_components", "validate_graph", "view_document", "health"},
-}
-
-
-def enforce_rbac(role: str, action: str) -> Dict[str, Any]:
-    norm_role = (role or "viewer").lower().strip()
-    allowed = ROLE_PERMISSIONS.get(norm_role, set())
-    if action not in allowed:
-        return {
-            "allowed": False,
-            "code": "RBAC_FORBIDDEN",
-            "reason": f"Role '{norm_role}' is not authorized to perform action '{action}'.",
-        }
-    return {"allowed": True, "role": norm_role, "action": action}
-
-
-def enforce_tenant_isolation(actor_tenant_id: str, resource_tenant_id: str) -> Dict[str, Any]:
-    a = (actor_tenant_id or "").strip()
-    r = (resource_tenant_id or "").strip()
-    if not a or not r or a != r:
-        return {
-            "allowed": False,
-            "code": "CROSS_TENANT_ACCESS_DENIED",
-            "error_code": "CROSS_TENANT_ACCESS_DENIED",
-            "reason": "Cross-tenant resource access is strictly prohibited.",
-        }
-    return {"allowed": True, "tenant_id": a, "s3_prefix": f"tenants/{a}/"}
-
-
-def enforce_agent_boundary(agent_id: str, requested_action: str) -> Dict[str, Any]:
-    aid = (agent_id or "").upper().strip()
-    allowed = AGENT_ALLOWED_ACTIONS.get(aid, set())
-    if requested_action not in allowed:
-        return {
-            "allowed": False,
-            "code": "AGENT_SCOPE_VIOLATION",
-            "error_code": "AGENT_SCOPE_VIOLATION",
-            "reason": f"Agent '{aid}' is not permitted to execute out-of-scope action '{requested_action}'.",
-        }
-    return {"allowed": True, "agent_id": aid, "action": requested_action}
-
 
 # ==============================================================================
 # RATE LIMITING & DATA RETENTION (#12, #13)
 # ==============================================================================
 _RATE_BUCKETS: Dict[str, List[float]] = {}
-
-
-def check_rate_limit(
-    actor_id: str,
-    tenant_id: str = "default",
-    max_requests: int = 30,
-    window_seconds: int = 60,
-    now_ts: Optional[float] = None,
-) -> Dict[str, Any]:
-    now = now_ts if now_ts is not None else time.time()
-    key = f"{tenant_id}:{actor_id}"
-    history = [t for t in _RATE_BUCKETS.get(key, []) if now - t < window_seconds]
-    if len(history) >= max_requests:
-        _RATE_BUCKETS[key] = history
-        return {
-            "allowed": False,
-            "code": "RATE_LIMIT_EXCEEDED",
-            "retry_after_seconds": int(window_seconds - (now - history[0])) + 1,
-            "remaining": 0,
-        }
-    history.append(now)
-    _RATE_BUCKETS[key] = history
-    return {"allowed": True, "remaining": max_requests - len(history)}
-
-
-def reset_rate_limits() -> None:
-    _RATE_BUCKETS.clear()
-
-
-def enforce_data_retention(created_epoch: float, retention_days: int = 30, now_epoch: Optional[float] = None) -> Dict[str, Any]:
-    now = now_epoch if now_epoch is not None else time.time()
-    age_days = (now - created_epoch) / 86400.0
-    expired = age_days > retention_days
-    return {
-        "expired": expired,
-        "action": "PURGE_REQUIRED" if expired else "RETAIN",
-        "age_days": round(age_days, 2),
-        "retention_days": retention_days,
-    }
 
 
 # ==============================================================================
@@ -449,19 +332,6 @@ def sanitize_html_output(raw_html: str) -> str:
     return s
 
 
-def build_parameterized_query(sql_template: str, params: Tuple[Any, ...]) -> Tuple[str, Tuple[Any, ...]]:
-    """
-    Application Security SQL Helper:
-    Enforces '?' / '%s' parameterized placeholders and rejects string-concatenated dynamic SQL templates.
-    """
-    if re.search(r"['\"].*\+|f['\"]|\.format\(", sql_template):
-        raise ValueError("Unsafe SQL template: string interpolation detected; use parameterized placeholders.")
-    expected = sql_template.count("?") + sql_template.count("%s")
-    if expected != len(params):
-        raise ValueError(f"Parameter count mismatch: query expects {expected}, got {len(params)}.")
-    return sql_template, params
-
-
 # ==============================================================================
 # BFSI FINANCIAL ANOMALY FLAGGING — RISK FLAGS, NOT AUTO-FRAUD (#6)
 # ==============================================================================
@@ -715,116 +585,6 @@ def scan_archive_and_malware(
 
 
 # ==============================================================================
-# SOURCE GROUNDING, OUTPUT SCHEMA, HUMAN APPROVAL & CROSS-AGENT TRUST (#6, #7, #11, #15)
-# ==============================================================================
-def validate_source_grounding(source_text: str, output_text_or_dict: Any) -> Dict[str, Any]:
-    """
-    Source Grounding Validator (#6):
-    Checks that monetary amounts, percentages, and explicit section/clause references in the AI output
-    are grounded in the source text (flags unsupported/hallucinated figures or fake clause citations).
-    """
-    src = (source_text or "").lower()
-    out_str = json.dumps(output_text_or_dict) if not isinstance(output_text_or_dict, str) else output_text_or_dict
-
-    ungrounded_refs: List[str] = []
-    # 1. Check explicit Section/Clause numbers cited in output
-    src_clauses = set(re.findall(r"\b(?:section|clause|article)\s+(\d+(?:\.\d+)*)\b", src, flags=re.I))
-    out_clauses = set(re.findall(r"\b(?:section|clause|article)\s+(\d+(?:\.\d+)*)\b", out_str, flags=re.I))
-    for c in sorted(out_clauses):
-        if src_clauses and c not in src_clauses and c not in src:
-            ungrounded_refs.append(f"Clause/Section {c}")
-
-    # 2. Check monetary amounts cited in output
-    def _norm_nums(s: str) -> Set[str]:
-        return {m.replace(",", "") for m in re.findall(r"(?:rs\.?\s*|inr\s*|\$\s*|€\s*)(\d[\d,]*(?:\.\d{2})?)", s, flags=re.I)}
-
-    src_amts = _norm_nums(src)
-    out_amts = _norm_nums(out_str)
-    for a in sorted(out_amts):
-        if src_amts and a not in src_amts and a not in src.replace(",", ""):
-            ungrounded_refs.append(f"Amount {a}")
-
-    return {
-        "grounded": len(ungrounded_refs) == 0,
-        "ungrounded_claims": ungrounded_refs,
-    }
-
-
-AGENT_REQUIRED_SCHEMAS: Dict[str, Set[str]] = {
-    "CLARIA": {"type"},
-    "LENS": {"type", "publish_readiness", "dimensions", "issues"},
-    "INDEX": {"type"},
-    "ADAPTA": {"type", "channels", "multilingual_variants"},
-    "GLANCE": {"type"},
-    "SORTIA": {"type"},
-    "ECHO": {"type"},
-    "ALLY": {"type"},
-    "TAXORA": {"type"},
-    "BRIDGE": {"type"},
-    "GRID": {"type"},
-}
-
-
-def validate_structured_output(agent_id: str, payload: Any) -> Dict[str, Any]:
-    if not isinstance(payload, dict):
-        return {"valid": False, "missing_fields": ["<root_dict>"]}
-    if payload.get("type") == "chat":
-        has_msg = bool(payload.get("message") or payload.get("reply"))
-        return {"valid": has_msg, "missing_fields": [] if has_msg else ["message"]}
-    req = AGENT_REQUIRED_SCHEMAS.get((agent_id or "").upper(), {"type"})
-    missing = [k for k in sorted(req) if k not in payload]
-    return {"valid": len(missing) == 0, "missing_fields": missing}
-
-
-def evaluate_human_approval_gate(
-    action: str,
-    risk_flags: Optional[List[Dict[str, Any]]] = None,
-    high_risk_actions: Set[str] = frozenset({"publish_external", "bulk_delete", "override_compliance", "send_customer_broadcast"}),
-) -> Dict[str, Any]:
-    flags = risk_flags or []
-    high_flags = [f for f in flags if f.get("severity") == "HIGH" or f.get("requires_human_review")]
-    needs_approval = (action in high_risk_actions) or (len(high_flags) > 0)
-    return {
-        "approval_required": needs_approval,
-        "status": "PENDING_HUMAN_APPROVAL" if needs_approval else "AUTO_APPROVED",
-        "reasons": ([f"High-risk action: {action}"] if action in high_risk_actions else [])
-        + [f.get("flag_code", "RISK_FLAG") for f in high_flags],
-    }
-
-
-def validate_cross_agent_payload(source_agent: str, target_agent: str, payload: Any) -> Dict[str, Any]:
-    """
-    Cross-Agent Trust Validation (#15):
-    Never blindly trust upstream agent output — verify source agent identity and re-scan for secrets & injections.
-    """
-    if (source_agent or "").upper().strip() not in AGENT_ALLOWED_ACTIONS:
-        return {
-            "trusted": False,
-            "error_code": "UNKNOWN_SOURCE_AGENT",
-            "source_agent": source_agent,
-            "target_agent": target_agent,
-            "reason": f"Unrecognized upstream agent '{source_agent}'.",
-        }
-    serialized = json.dumps(payload) if not isinstance(payload, str) else payload
-    inj = detect_prompt_injection(serialized)
-    secrets = detect_usable_secrets(serialized)
-    if inj or secrets:
-        return {
-            "trusted": False,
-            "error_code": "CROSS_AGENT_INJECTION_DETECTED",
-            "source_agent": source_agent,
-            "target_agent": target_agent,
-            "reason": "Upstream agent payload failed zero-trust injection/secret inspection.",
-        }
-    return {
-        "trusted": True,
-        "source_agent": source_agent,
-        "target_agent": target_agent,
-        "verified_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    }
-
-
-# ==============================================================================
 # SCRUBBED AUDIT TRAIL (#10 — Zero Sensitive Data in Logs)
 # ==============================================================================
 _AUDIT_LOG: List[Dict[str, Any]] = []
@@ -858,33 +618,6 @@ def record_audit_event(
     }
     _AUDIT_LOG.append(event)
     return event
-
-
-def get_audit_events(tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    if tenant_id is None:
-        return list(_AUDIT_LOG)
-    return [e for e in _AUDIT_LOG if e["tenant_id"] == tenant_id]
-
-
-# ==============================================================================
-# PARSER TIMEOUT ISOLATION HELPER
-# ==============================================================================
-def run_with_timeout(fn: Callable[[], Any], timeout_seconds: float = 5.0) -> Dict[str, Any]:
-    from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
-
-    ex = ThreadPoolExecutor(max_workers=1)
-    fut = ex.submit(fn)
-    try:
-        val = fut.result(timeout=timeout_seconds)
-        ex.shutdown(wait=False)
-        return {"ok": True, "result": val}
-    except FuturesTimeoutError:
-        fut.cancel()
-        ex.shutdown(wait=False, cancel_futures=True)
-        return {"ok": False, "error_code": "PARSER_TIMEOUT", "reason": f"Parser exceeded {timeout_seconds}s resource budget."}
-    except Exception as exc:
-        ex.shutdown(wait=False)
-        return {"ok": False, "error_code": "PARSER_ERROR", "reason": str(exc)}
 
 
 # ==============================================================================
@@ -1060,22 +793,6 @@ def enforce_agent_specific_guardrails(
         "applied_rules": rules,
         "sanitized_payload": out_payload,
     }
-
-
-# ==============================================================================
-# BOUNDED PDF/STREAM DECOMPRESSION GUARD (ANTI-BOMB)
-# ==============================================================================
-MAX_PDF_DECOMPRESSED_BYTES = 10 * 1024 * 1024  # 10 MB cap per stream
-
-
-def safe_zlib_decompress(data: bytes, max_bytes: int = MAX_PDF_DECOMPRESSED_BYTES) -> bytes:
-    """Decompresses zlib stream with a strict upper bound to prevent memory exhaustion / Flate bombs."""
-    import zlib
-    d = zlib.decompressobj()
-    out = d.decompress(data, max_bytes + 1)
-    if len(out) > max_bytes or d.unconsumed_tail:
-        raise ValueError(f"Decompressed stream exceeded {max_bytes} byte safety limit.")
-    return out
 
 
 # ==============================================================================

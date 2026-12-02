@@ -18,9 +18,7 @@ from services.enterprise_security import (
     isolate_untrusted_document,
     detect_malicious_ai_request,
     sanitize_html_output,
-    build_parameterized_query,
     evaluate_bfsi_anomalies,
-    evaluate_human_approval_gate,
     record_audit_event,
 )
 
@@ -122,7 +120,7 @@ def inspect_and_sanitize(text: str, is_document: bool = False, actor: str = "use
 
     # 5. BFSI Financial Anomalies -> Structured Risk Flags + Human Review (NOT automatic fraud accusation)
     risk_flags = evaluate_bfsi_anomalies(raw)
-    approval_gate = evaluate_human_approval_gate("analyze", risk_flags=risk_flags)
+    human_review = bool(risk_flags)
 
     status = "REDACTED" if redactions else ("FLAGGED_FOR_REVIEW" if risk_flags else "PASSED")
     record_audit_event(AGENT_ID, "inspect_input", actor=actor, tenant_id=tenant_id, details=f"Processed input ({status})", status=status)
@@ -134,8 +132,7 @@ def inspect_and_sanitize(text: str, is_document: bool = False, actor: str = "use
         "redacted_count": len(redactions),
         "sanitized_text": sanitized_text,
         "risk_flags": risk_flags,
-        "human_review_required": approval_gate["approval_required"],
-        "approval_gate": approval_gate,
+        "human_review_required": human_review,
         "guardrails": {
             "status": "REDACTED" if redactions else "PASSED",
             "action": "SANITIZED_AND_ALLOWED" if redactions else "ALLOWED",
@@ -144,7 +141,7 @@ def inspect_and_sanitize(text: str, is_document: bool = False, actor: str = "use
             "redacted_types": redactions,
             "redacted_count": len(redactions),
             "risk_flags": risk_flags,
-            "human_review_required": approval_gate["approval_required"],
+            "human_review_required": human_review,
             "pci_dss_sanitized": True,
         },
     }
