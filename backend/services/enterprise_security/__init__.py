@@ -34,4 +34,5 @@ from .security_core import (
     safe_zlib_decompress,
     MAX_PROMPT_CHARS,
     enforce_payload_and_ip_guard,
+    install_bedrock_guardrail_hook,
 )

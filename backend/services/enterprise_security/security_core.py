@@ -1113,3 +1113,41 @@ def enforce_payload_and_ip_guard(
     recent.append(now)
     _IP_WINDOWS[ip] = recent
     return None
+
+
+# ==============================================================================
+# MANAGED AMAZON BEDROCK GUARDRAIL HOOK (DEFENSE-IN-DEPTH)
+# ==============================================================================
+_BEDROCK_HOOK_INSTALLED = False
+
+
+def install_bedrock_guardrail_hook() -> bool:
+    """Injects managed Bedrock GuardrailConfig into all Converse calls when BEDROCK_GUARDRAIL_ID is set."""
+    global _BEDROCK_HOOK_INSTALLED
+    if _BEDROCK_HOOK_INSTALLED:
+        return True
+    gid = os.environ.get("BEDROCK_GUARDRAIL_ID", "").strip()
+    if not gid:
+        return False
+    gver = os.environ.get("BEDROCK_GUARDRAIL_VERSION", "1").strip() or "1"
+    try:
+        from botocore.client import BaseClient
+        orig_make_api_call = BaseClient._make_api_call
+
+        def _guarded_make_api_call(self, operation_name, api_params):
+            if operation_name in ("Converse", "ConverseStream") and isinstance(api_params, dict):
+                if "guardrailConfig" not in api_params:
+                    api_params = {
+                        **api_params,
+                        "guardrailConfig": {
+                            "guardrailIdentifier": gid,
+                            "guardrailVersion": gver,
+                        },
+                    }
+            return orig_make_api_call(self, operation_name, api_params)
+
+        BaseClient._make_api_call = _guarded_make_api_call
+        _BEDROCK_HOOK_INSTALLED = True
+        return True
+    except Exception:
+        return False
