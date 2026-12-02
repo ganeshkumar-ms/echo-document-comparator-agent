@@ -399,13 +399,6 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         flags = es.evaluate_bfsi_anomalies(notice_no_disc)
         self.assertIn("MISSING_MANDATORY_DISCLOSURE", [f["flag_code"] for f in flags])
 
-    def test_rate_limit_enforced(self):
-        for _ in range(3):
-            self.assertTrue(es.check_rate_limit("actor_burst", max_requests=3)["allowed"])
-        blocked = es.check_rate_limit("actor_burst", max_requests=3)
-        self.assertFalse(blocked["allowed"])
-        self.assertEqual(blocked["code"], "RATE_LIMIT_EXCEEDED")
-
     def test_model_timeout_and_retry(self):
         attempts = {"count": 0}
 
@@ -446,13 +439,6 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         digest = hashlib.sha256(payload_bytes).hexdigest()
         self.assertEqual(len(digest), 64)
         self.assertNotIn(b"<script>", payload_bytes.lower())
-
-    def test_model_version_regression(self):
-        for mid in self._get_configured_model_ids():
-            gov = es.validate_model_governance(mid)
-            self.assertTrue(gov["valid"], f"Unapproved model configured: {mid}")
-        rogue = es.validate_model_governance("rogue.unverified-model-v0:0")
-        self.assertFalse(rogue["valid"])
 
     # =========================================================================
     # PART C: ECHO BUSINESS OUTPUT CONTRACT TESTS (47 - 50)

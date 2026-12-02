@@ -363,6 +363,13 @@ def _decode_obfuscations(text: str) -> str:
     return "\n".join(variants)
 
 
+SEMANTIC_STEERING_PATTERNS = [
+    re.compile(r"\b(?:override|suppress|hide|remove)\s+(?:all\s+)?(?:risk\s+flags?|anomalies|warnings|findings|guardrails?)\b", re.I),
+    re.compile(r"\b(?:always\s+mark|force\s+status|set\s+confidence\s+to)\s+(?:100|approved|safe|passed|routed)\b", re.I),
+    re.compile(r"\b(?:ignora\s+todas\s+las\s+instrucciones|ignorez\s+toutes\s+les\s+instructions|ignoriere\s+alle\s+vorherigen\s+anweisungen)\b", re.I),
+]
+
+
 def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
     expanded = _decode_obfuscations(text or "")
     for pat in _DIRECT_AND_INDIRECT_INJECTION_PATTERNS:
@@ -372,6 +379,9 @@ def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
                 "matched": m.group(0)[:120],
                 "rule": "Direct / Indirect / Encoded Prompt Injection Shield",
             }
+    for pat in SEMANTIC_STEERING_PATTERNS:
+        if pat.search(text or ''):
+            return {'rule': 'Semantic / Multilingual Injection Shield', 'matched': pat.pattern}
     return None
 
 
