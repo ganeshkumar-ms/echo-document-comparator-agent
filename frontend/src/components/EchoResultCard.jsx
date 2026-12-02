@@ -88,7 +88,7 @@ function GuardrailAlertCard({ data, guardrails }) {
   const rawCode = rd.reason_code || g.action || g.triggered_rule || 'BLOCKED';
   const fname = rd.filename || data?.document?.filename || '';
   const title = fname ? `File Not Accepted — ${rawTitle}` : rawTitle;
-  const code = String(rawCode).replace(/_(BLOCKED|DETECTED|EXCEEDED|FILE)$/g, '').replace(/_/g, ' ');
+  const code = fname ? 'BLOCKED' : String(rawCode).replace(/_/g, ' ');
   const reason = rd.reason || data?.message || 'This request could not be processed due to security policy.';
   const fix = rd.how_to_fix || '';
   const sizeBytes = rd.size_bytes ?? data?.document?.size;
