@@ -58,7 +58,8 @@ function _stripGreetingPrefix(raw, aiResponse) {
     const out = /blocked/i.test(t) ? t : `${t} Blocked`
     return out.split(/\s+/).slice(0, 4).join(' ')
   }
-  const full = String(raw || '').trim()
+  const full = String(raw || '').replace(/\s*[—–]+\s*$/g, '').trim()
+  if (/^feels\s+harsh$/i.test(full)) return ''
   if (!full) return ''
   let cleaned = full
     .replace(/^(?:dear|hello|hi|hey|good\s+(?:morning|afternoon|evening)|greetings)\b[^\n,.!?]*[,:.!?\n]+\s*/gi, '')
