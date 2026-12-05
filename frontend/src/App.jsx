@@ -59,10 +59,9 @@ function _stripGreetingPrefix(raw, aiResponse) {
   }
   const full = String(raw || '').trim()
   if (!full) return ''
-  // Reject pure greeting starts before extracting conclusion
   let cleaned = full
     .replace(/^(?:dear|hello|hi|hey|good\s+(?:morning|afternoon|evening)|greetings)\b[^\n,.!?]*[,:.!?\n]+\s*/gi, '')
-    .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+finds\s+you\s+well)[^.!?\n]*[.!?\n]*\s*)+/gi, '')
+    .replace(/^(?:(?:we|i)\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+finds\s+you\s+well)[^.!?\n]*[.!?\n]*\s*)+/gi, '')
     .trim()
 
   const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,60})/i)
@@ -70,7 +69,6 @@ function _stripGreetingPrefix(raw, aiResponse) {
     return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ')
   }
 
-  // Synthesize concise conclusion: Action + Subject + Style (3-5 words)
   const lower = full.toLowerCase()
   const actions = ['redesign', 'simplify', 'adapt', 'audit', 'review', 'compare', 'analyze', 'classify', 'migrate', 'model', 'tag', 'taxonomize']
   const foundAction = actions.find(a => new RegExp(`\\b${a}\\b`, 'i').test(lower))
@@ -84,17 +82,17 @@ function _stripGreetingPrefix(raw, aiResponse) {
     return parts.join(' ').replace(/\b\w/g, c => c.toUpperCase()).split(/\s+/).slice(0, 5).join(' ')
   }
 
-  // Strip request boilerplate from remaining non-greeting text
   for (let i = 0; i < 3; i++) {
     const prev = cleaned
     cleaned = cleaned
-      .replace(/^(?:dear|hello|hi|hey|greetings)\b[^\n]*\n?/i, '')
+      .replace(/^(?:dear|hello|hi|hey|greetings)\b[^\n,.!?]*[,:.!?\n]*\s*/i, '')
+      .replace(/^(?:(?:we|i)\s+hope\b[^.!?\n]*[.!?\n]*\s*)/i, '')
       .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|can\s+u|plz)\s+/i, '')
       .replace(/^(?:this|the|my|our|it|in)\s+/i, '')
       .trim()
     if (cleaned === prev) break
   }
-  if (/^(?:dear|hello|hi|hey)\b/i.test(cleaned)) return ''
+  if (/\b(?:dear|hello|hi|hey)\b/i.test(cleaned.split(/\s+/)[0] || '') || /hope you(?:'re| are) doing well/i.test(cleaned)) return ''
   return cleaned.replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ').trim()
 }
 
