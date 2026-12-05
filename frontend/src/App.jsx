@@ -55,7 +55,8 @@ function cleanFileTitle(name) {
 function _stripGreetingPrefix(raw, aiResponse) {
   if (aiResponse && (aiResponse.rejected || aiResponse.rejection_details || aiResponse.guardrails?.status === 'BLOCKED')) {
     const t = aiResponse.rejection_details?.title || (aiResponse.guardrails?.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Request Blocked')
-    return /blocked/i.test(t) ? t : `${t} Blocked`
+    const out = /blocked/i.test(t) ? t : `${t} Blocked`
+    return out.split(/\s+/).slice(0, 4).join(' ')
   }
   const full = String(raw || '').trim()
   if (!full) return ''
@@ -66,34 +67,37 @@ function _stripGreetingPrefix(raw, aiResponse) {
 
   const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,60})/i)
   if (subjMatch && subjMatch[1] && !/^(?:dear|hello|hi|hey)\b/i.test(subjMatch[1].trim())) {
-    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ')
+    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 4).join(' ')
   }
 
   const lower = full.toLowerCase()
   const actions = ['redesign', 'simplify', 'adapt', 'audit', 'review', 'compare', 'analyze', 'classify', 'migrate', 'model', 'tag', 'taxonomize']
   const foundAction = actions.find(a => new RegExp(`\\b${a}\\b`, 'i').test(lower))
-  const subjects = ['credit card statement', 'bank statement', 'statement', 'policy', 'notice', 'invoice', 'disclosure', 'accessibility', 'schema', 'taxonomy', 'document']
+  const subjects = ['credit card statement', 'bank statement', 'statement', 'policy', 'notice', 'invoice', 'disclosure', 'accessibility', 'schema', 'taxonomy', 'communication', 'document']
   const foundSubject = subjects.find(s => lower.includes(s))
-  const styles = ['formal banking', 'plain english', 'executive', 'customer friendly', 'omnichannel', 'wcag', 'bfsi']
+  const styles = ['formal banking', 'plain english', 'friendly', 'executive', 'omnichannel', 'wcag', 'bfsi']
   const foundStyle = styles.find(st => lower.includes(st))
 
   if (foundAction && (foundSubject || foundStyle)) {
     const parts = [foundAction, foundSubject || 'document', foundStyle].filter(Boolean)
-    return parts.join(' ').replace(/\b\w/g, c => c.toUpperCase()).split(/\s+/).slice(0, 5).join(' ')
+    return parts.join(' ').replace(/\b\w/g, c => c.toUpperCase()).split(/\s+/).slice(0, 4).join(' ')
   }
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const prev = cleaned
     cleaned = cleaned
       .replace(/^(?:dear|hello|hi|hey|greetings)\b[^\n,.!?]*[,:.!?\n]*\s*/i, '')
       .replace(/^(?:(?:we|i)\s+hope\b[^.!?\n]*[.!?\n]*\s*)/i, '')
-      .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|can\s+u|plz)\s+/i, '')
-      .replace(/^(?:this|the|my|our|it|in)\s+/i, '')
+      .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|make|make\s+this|rewrite|turn)\s+/i, '')
+      .replace(/^(?:this|the|my|our|it|in|a|an)\s+/i, '')
       .trim()
     if (cleaned === prev) break
   }
   if (/\b(?:dear|hello|hi|hey)\b/i.test(cleaned.split(/\s+/)[0] || '') || /hope you(?:'re| are) doing well/i.test(cleaned)) return ''
-  return cleaned.replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ').trim()
+  const stop = new Set(['a', 'an', 'the', 'this', 'that', 'for', 'of', 'with', 'and', 'or', 'in', 'on', 'to', 'as', 'is', 'it'])
+  const words = cleaned.replace(/[,:;.!?()\[\]]+/g, ' ').trim().split(/\s+/).filter(w => w && !stop.has(w.toLowerCase()))
+  const pick = (words.length >= 2 ? words : cleaned.trim().split(/\s+/)).slice(0, 4)
+  return pick.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
 function deriveTitle(rawPrompt, docs) {
