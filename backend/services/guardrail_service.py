@@ -9,7 +9,7 @@ Maintains 100% backward compatibility with existing agent routers/services while
 """
 
 from typing import Any, Dict, List, Optional, Tuple
-from services.enterprise_security import (
+from .enterprise_security import (
     FRAMEWORK_VERSION,
     detect_usable_secrets,
     redact_sensitive_identifiers,
@@ -183,5 +183,5 @@ def build_safe_history(history: Optional[List[Dict[str, Any]]], max_turns: int =
 
 def enforce_stage_guardrails(stage: str, payload, source_text: str = "") -> Dict[str, Any]:
     """Enforces stage-by-stage (ingest | process | output) agent-specific guardrails."""
-    from services.enterprise_security import enforce_agent_specific_guardrails
+    from .enterprise_security import enforce_agent_specific_guardrails
     return enforce_agent_specific_guardrails(AGENT_ID, stage, payload, source_text=source_text)

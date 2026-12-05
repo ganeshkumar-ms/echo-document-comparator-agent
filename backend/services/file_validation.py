@@ -177,7 +177,7 @@ def validate_file_pre_extract(
         )
 
     # Shared Enterprise Security v2.0.0: Malware, Active PDF Script, VBA Macro & ZIP-Bomb Gate
-    from services.enterprise_security import scan_archive_and_malware, detect_usable_secrets
+    from .enterprise_security import scan_archive_and_malware, detect_usable_secrets
     mal_scan = scan_archive_and_malware(fname, data)
     if mal_scan:
         return _build_rejection(
