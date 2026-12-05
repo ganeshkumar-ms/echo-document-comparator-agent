@@ -58,7 +58,10 @@ function _stripGreetingPrefix(raw, aiResponse) {
     const out = /blocked/i.test(t) ? t : `${t} Blocked`
     return out.split(/\s+/).slice(0, 4).join(' ')
   }
-  const full = String(raw || '').replace(/\s*[—–]+\s*$/g, '').trim()
+  const full = String(raw || '')
+    .replace(/\s*[—–]+\s*$/g, '')
+    .replace(/\s+(?:for|to|from)\s+(?:valued\s+customer|customer|client|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*$/i, '')
+    .trim()
   if (/^feels\s+harsh$/i.test(full)) return ''
   if (!full) return ''
   let cleaned = full
@@ -68,7 +71,7 @@ function _stripGreetingPrefix(raw, aiResponse) {
 
   const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,60})/i)
   if (subjMatch && subjMatch[1] && !/^(?:dear|hello|hi|hey)\b/i.test(subjMatch[1].trim())) {
-    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 4).join(' ')
+    return subjMatch[1].trim().replace(/\s+(?:for|to|from)\s+(?:customer|client|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*$/i, '').replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 4).join(' ')
   }
 
   const lower = full.toLowerCase()
