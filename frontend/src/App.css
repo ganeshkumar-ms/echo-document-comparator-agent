@@ -5775,3 +5775,11 @@ html, body {
   line-height: 1;
   color: #078cff;
 }
+
+/* Remove outer .bubble.ai wrapper border/padding around GuardrailAlertCard */
+.bubble.ai:has(.guardrailAlertCard) {
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}

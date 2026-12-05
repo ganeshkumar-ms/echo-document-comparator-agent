@@ -112,7 +112,7 @@ function GuardrailAlertCard({ data, guardrails }) {
     : '';
 
   return (
-    <div style={{
+    <div className="guardrailAlertCard" style={{
       border: '1px solid rgba(248, 113, 113, 0.42)',
       background: 'linear-gradient(135deg, rgba(127, 29, 29, 0.24), rgba(7, 24, 42, 0.95))',
       borderRadius: '14px',
