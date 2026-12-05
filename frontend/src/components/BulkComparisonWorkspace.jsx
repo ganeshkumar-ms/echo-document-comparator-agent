@@ -217,7 +217,6 @@ export default function BulkComparisonWorkspace({ onClose, onRunComparison }) {
               ref={fileInputRef}
               onChange={handleFileChange}
               style={{ display: 'none' }}
-              accept=".pdf,.docx,.txt,.xlsx,.csv,.json,.xml,.md"
             />
             <input
               type="file"

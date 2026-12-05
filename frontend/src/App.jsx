@@ -675,7 +675,6 @@ export default function App() {
                     className="fileInput"
                     type="file"
                     multiple
-                    accept=".pdf,.docx,.xlsx,.csv,.json,.xml,.txt,.md"
                     onChange={e => {
                       handleSelectFiles(e.target.files)
                       e.target.value = ''
@@ -779,6 +778,15 @@ export default function App() {
                       <p>{getSmartPreview(sess.messages)}</p>
                     </button>
                   ))
+                )}
+                {sessions.length > 3 && (
+                  <button
+                    type="button"
+                    className="seeMoreOnly"
+                    onClick={() => { setDrawerOpen(window.innerWidth <= 768); setView('chat'); }}
+                  >
+                    SEE MORE <span>+</span>
+                  </button>
                 )}
               </div>
             </main>
@@ -982,7 +990,6 @@ export default function App() {
                         className="fileInput"
                         type="file"
                         multiple
-                        accept=".pdf,.docx,.xlsx,.csv,.json,.xml,.txt,.md"
                         onChange={e => {
                           handleSelectFiles(e.target.files)
                           e.target.value = ''

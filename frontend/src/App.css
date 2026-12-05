@@ -5721,3 +5721,57 @@ html, body {
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* Uniform 3-column equal-width Recent Conversations cards & SEE MORE button */
+@media (min-width: 1025px) {
+  .cards {
+    width: 100%;
+    max-width: 900px;
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 14px;
+    align-items: stretch;
+  }
+  .cards .card {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 100%;
+    box-sizing: border-box;
+  }
+  .cards .card b,
+  .cards .card p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: break-word;
+  }
+}
+.seeMoreOnly {
+  grid-column: 1 / -1;
+  display: flex !important;
+  width: max-content;
+  margin: 12px auto 0;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border: 1px solid rgba(7, 140, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(7, 140, 255, 0.09);
+  color: #38bdf8;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1.15px;
+  cursor: pointer;
+  transition: all 0.22s ease;
+}
+.seeMoreOnly:hover {
+  background: rgba(7, 140, 255, 0.2);
+  color: #fff;
+  border-color: rgba(7, 140, 255, 0.65);
+  transform: translateY(-1px);
+}
+.seeMoreOnly span {
+  font-size: 15px;
+  line-height: 1;
+  color: #078cff;
+}
