@@ -497,8 +497,8 @@ def scan_archive_and_malware(
     data = raw_bytes or b""
     ext = (filename or "").lower()
 
-    # 1. Antivirus / EICAR signature check
-    if EICAR_SIGNATURE in data:
+    # 1. Antivirus / EICAR signature check (matches both exact 68-byte signature and truncated variants)
+    if EICAR_SIGNATURE in data or b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE" in data.upper():
         return {
             "rejected": True,
             "reason_code": "MALWARE_SIGNATURE_DETECTED",
