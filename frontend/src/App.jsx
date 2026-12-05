@@ -571,7 +571,7 @@ export default function App() {
         const finalMsgs = [...updatedMsgs, aiMsg]
         const postTitle = target.titleLocked
           ? target.title
-          : res.comparison_title ||
+          : _extractAiSemanticTitle(res) ||
           (target.title === 'New conversation' ? deriveTitle(text, resolvedViewerDocs) : target.title)
         const updated = {
           ...target,
