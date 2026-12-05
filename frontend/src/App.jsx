@@ -53,18 +53,24 @@ function cleanFileTitle(name) {
 
 
 function _stripGreetingPrefix(raw) {
-  let s = String(raw || '').trim().replace(/\s+/g, ' ')
-  for (let i = 0; i < 3; i++) {
+  const full = String(raw || '').trim()
+  const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,65})/i)
+  if (subjMatch && subjMatch[1]) {
+    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '')
+  }
+  let s = full.replace(/\s+/g, ' ')
+  for (let i = 0; i < 4; i++) {
     const prev = s
     s = s
-      .replace(/^(?:hello|hi|hey|dear|good\s+(?:morning|afternoon|evening)|greetings|to\s+whom\s+it\s+may\s+concern)\b[^.!?\n]*[.!?,:\n]+\s*/i, '')
-      .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+(?:email|message)\s+finds\s+you\s+well)|thank\s+you\s+for\s+(?:your\s+time|reaching\s+out)|thanks\s+for\s+reaching\s+out)[^.!?\n]*[.!?\n]*\s*/i, '')
+      .replace(/^(?:hello|hi|hey|dear|good\s+(?:morning|afternoon|evening)|greetings|to\s+whom\s+it\s+may\s+concern)\s+[a-z0-9\s.'-]{0,35}?[,:!\n]+\s*/i, '')
+      .replace(/^(?:hello|hi|hey|dear|greetings)[,!.:\s]+/i, '')
+      .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+(?:email|message)\s+finds\s+you\s+well)|i\s+am\s+writing\s+to\s+(?:inform|let|update|notify)\s+you\s+(?:that\s+)?|please\s+find\s+(?:attached|below)\s+|thank\s+you\s+for\s+(?:your\s+time|reaching\s+out)|thanks\s+for\s+reaching\s+out)[^.!?\n]*[.!?,:\n]*\s*/i, '')
       .replace(/^(?:subject|re|fw|fwd)\s*:\s*/i, '')
       .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|can\s+u|plz)\s+/i, '')
       .trim()
     if (s === prev) break
   }
-  return s
+  return s.replace(/[,:;.!?-]+$/, '').trim()
 }
 
 function deriveTitle(rawPrompt, docs) {
