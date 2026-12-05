@@ -98,6 +98,45 @@ function _stripGreetingPrefix(raw, aiResponse) {
   return pick.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
+function _extractAiSemanticTitle(aiResponse) {
+  if (!aiResponse || typeof aiResponse !== 'object') return ''
+  if (aiResponse.rejected || aiResponse.rejection_details || aiResponse.guardrails?.status === 'BLOCKED') {
+    return _stripGreetingPrefix('', aiResponse)
+  }
+  const candidates = [
+    aiResponse.redesigned_document?.title,
+    aiResponse.omnichannel_payload?.campaign_name,
+    Array.isArray(aiResponse.channels?.email?.subject_lines) ? aiResponse.channels.email.subject_lines[0] : aiResponse.channels?.email?.subject_lines,
+    aiResponse.comparison_title,
+    aiResponse.review_title,
+    aiResponse.statement_title,
+    aiResponse.migration_title,
+    aiResponse.model_title,
+    aiResponse.document_title,
+    aiResponse.metadata?.title,
+    aiResponse.dublin_core?.title,
+    aiResponse.primary_category,
+    aiResponse.primary_topic,
+    Array.isArray(aiResponse.taxonomy) ? aiResponse.taxonomy[0]?.name : '',
+    aiResponse.title,
+    aiResponse.what_this_is_about,
+    aiResponse.publish_readiness?.summary,
+    aiResponse.adaptation_readiness?.summary,
+    aiResponse.executive_summary,
+    aiResponse.summary,
+  ]
+  for (const raw of candidates) {
+    if (typeof raw !== 'string' || !raw.trim()) continue
+    const firstClause = raw.split(/[.!?\n—–]/)[0].trim()
+    const clean = _stripGreetingPrefix(firstClause)
+    if (clean && clean.split(/\s+/).length >= 2) {
+      return clean.split(/\s+/).slice(0, 4).join(' ')
+    }
+  }
+  return ''
+}
+
+
 function deriveTitle(rawPrompt, docs) {
   if (typeof aiRes !== "undefined" && aiRes && (aiRes.rejected || aiRes.rejection_details || aiRes.guardrails?.status === "BLOCKED")) return _stripGreetingPrefix("", aiRes)
   rawPrompt = _stripGreetingPrefix(rawPrompt)
