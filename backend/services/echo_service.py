@@ -778,8 +778,8 @@ def _invoke_bedrock(client, model_id: str, messages: list) -> str:
 
 def compare_or_chat(
     user_message: str,
-    history: list = None,
-    documents: list = None,
+    history: list | None = None,
+    documents: list | None = None,
 ) -> dict:
     clean_msg = guardrail_service.sanitize_prompt(user_message)
     safe_history = guardrail_service.build_safe_history(history or [])
