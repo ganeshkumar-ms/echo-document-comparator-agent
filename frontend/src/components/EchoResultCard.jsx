@@ -84,13 +84,28 @@ function formatBytes(bytes) {
 function GuardrailAlertCard({ data, guardrails }) {
   const rd = data?.rejection_details || {};
   const g = guardrails || data?.guardrails || {};
-  const rawTitle = rd.title || (g.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Security Guardrail Triggered');
-  const rawCode = rd.reason_code || g.action || g.triggered_rule || 'BLOCKED';
+  const action = g.action || '';
+  const defaultTitle = action === 'BLOCKED_PROMPT_INJECTION'
+    ? 'Prompt Injection Detected'
+    : action === 'BLOCKED_SENSITIVE_CREDENTIALS'
+      ? 'Sensitive Credentials Detected'
+      : action === 'BLOCKED_UNWANTED_CONTENT'
+        ? 'Unsafe Request Blocked'
+        : 'Security Policy Violation';
+  const rawTitle = rd.title || defaultTitle;
   const fname = rd.filename || data?.document?.filename || '';
   const title = fname ? `File Not Accepted — ${rawTitle}` : rawTitle;
-  const code = fname ? 'BLOCKED' : String(rawCode).replace(/_/g, ' ');
-  const reason = rd.reason || data?.message || 'This request could not be processed due to security policy.';
-  const fix = rd.how_to_fix || '';
+  const code = 'BLOCKED';
+  const rawReason = rd.reason || data?.message || 'This request could not be processed due to security policy.';
+  const reason = String(rawReason).replace(/^(?:Security(?:\s*&\s*Credential)?|AI Safety)\s+Guardrail\s+Block:\s*/i, '').trim();
+  const defaultFix = action === 'BLOCKED_PROMPT_INJECTION'
+    ? 'Remove embedded system instructions, hidden overrides, or encoded prompt directives and submit a clean request.'
+    : action === 'BLOCKED_SENSITIVE_CREDENTIALS'
+      ? 'Remove live API keys, private keys, or cloud credentials before submitting.'
+      : action === 'BLOCKED_UNWANTED_CONTENT'
+        ? 'Rephrase your request to focus on legitimate business document analysis or communication.'
+        : '';
+  const fix = rd.how_to_fix || defaultFix;
   const sizeBytes = rd.size_bytes ?? data?.document?.size;
   const sizeLabel = typeof sizeBytes === 'number'
     ? (sizeBytes < 1024 ? `${sizeBytes} B` : sizeBytes < 1048576 ? `${(sizeBytes / 1024).toFixed(1)} KB` : `${(sizeBytes / 1048576).toFixed(2)} MB`)
