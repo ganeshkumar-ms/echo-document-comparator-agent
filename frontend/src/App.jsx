@@ -54,53 +54,47 @@ function cleanFileTitle(name) {
 
 function _stripGreetingPrefix(raw, aiResponse) {
   if (aiResponse && (aiResponse.rejected || aiResponse.rejection_details || aiResponse.guardrails?.status === 'BLOCKED')) {
-    const t = aiResponse.rejection_details?.title || (aiResponse.guardrails?.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Request Blocked')
-    const out = /blocked/i.test(t) ? t : `${t} Blocked`
+    const t = aiResponse.rejection_details?.title || aiResponse.guardrails?.action || 'Request Blocked'
+    const cleanT = String(t).replace(/_/g, ' ').trim()
+    const out = /blocked/i.test(cleanT) ? cleanT : `${cleanT} Blocked`
     return out.split(/\s+/).slice(0, 4).join(' ')
   }
   const full = String(raw || '')
     .replace(/\s*[—–]+\s*$/g, '')
     .replace(/\s+(?:for|to|from)\s+(?:valued\s+customer|customer|client|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*$/i, '')
     .trim()
-  if (/^feels\s+harsh$/i.test(full)) return ''
   if (!full) return ''
-  let cleaned = full
-    .replace(/^(?:dear|hello|hi|hey|good\s+(?:morning|afternoon|evening)|greetings)\b[^\n,.!?]*[,:.!?\n]+\s*/gi, '')
-    .replace(/^(?:(?:we|i)\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+finds\s+you\s+well)[^.!?\n]*[.!?\n]*\s*)+/gi, '')
-    .trim()
 
   const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,60})/i)
   if (subjMatch && subjMatch[1] && !/^(?:dear|hello|hi|hey)\b/i.test(subjMatch[1].trim())) {
-    return subjMatch[1].trim().replace(/\s+(?:for|to|from)\s+(?:customer|client|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*$/i, '').replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 4).join(' ')
+    return subjMatch[1]
+      .trim()
+      .replace(/\s+(?:for|to|from)\s+(?:valued\s+customer|customer|client|[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*$/i, '')
+      .replace(/[,:;.!?-]+$/, '')
+      .split(/\s+/)
+      .slice(0, 4)
+      .join(' ')
   }
 
-  const lower = full.toLowerCase()
-  const actions = ['redesign', 'simplify', 'adapt', 'audit', 'review', 'compare', 'analyze', 'classify', 'migrate', 'model', 'tag', 'taxonomize']
-  const foundAction = actions.find(a => new RegExp(`\\b${a}\\b`, 'i').test(lower))
-  const subjects = ['credit card statement', 'bank statement', 'statement', 'policy', 'notice', 'invoice', 'disclosure', 'accessibility', 'schema', 'taxonomy', 'communication', 'document']
-  const foundSubject = subjects.find(s => lower.includes(s))
-  const styles = ['formal banking', 'plain english', 'friendly', 'executive', 'omnichannel', 'wcag', 'bfsi']
-  const foundStyle = styles.find(st => lower.includes(st))
-
-  if (foundAction && (foundSubject || foundStyle)) {
-    const parts = [foundAction, foundSubject || 'document', foundStyle].filter(Boolean)
-    return parts.join(' ').replace(/\b\w/g, c => c.toUpperCase()).split(/\s+/).slice(0, 4).join(' ')
-  }
-
+  let cleaned = full.replace(/\s+/g, ' ')
   for (let i = 0; i < 4; i++) {
     const prev = cleaned
     cleaned = cleaned
-      .replace(/^(?:dear|hello|hi|hey|greetings)\b[^\n,.!?]*[,:.!?\n]*\s*/i, '')
+      .replace(/^(?:dear|hello|hi|hey|good\s+(?:morning|afternoon|evening)|greetings|to\s+whom\s+it\s+may\s+concern)\b[^\n,.!?]*[,:.!?\n]*\s*/i, '')
       .replace(/^(?:(?:we|i)\s+hope\b[^.!?\n]*[.!?\n]*\s*)/i, '')
-      .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|make|make\s+this|rewrite|turn)\s+/i, '')
+      .replace(/^(?:i\s+am\s+writing\s+to\s+[^.!?\n]*|please\s+find\s+(?:attached|below)\s+|thank\s+you\s+for\s+[^.!?\n]*[.!?\n]*\s*)/i, '')
+      .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|make\s+this|make|rewrite|turn)\s+/i, '')
       .replace(/^(?:this|the|my|our|it|in|a|an)\s+/i, '')
       .trim()
     if (cleaned === prev) break
   }
-  if (/\b(?:dear|hello|hi|hey)\b/i.test(cleaned.split(/\s+/)[0] || '') || /hope you(?:'re| are) doing well/i.test(cleaned)) return ''
-  const stop = new Set(['a', 'an', 'the', 'this', 'that', 'for', 'of', 'with', 'and', 'or', 'in', 'on', 'to', 'as', 'is', 'it'])
-  const words = cleaned.replace(/[,:;.!?()\[\]]+/g, ' ').trim().split(/\s+/).filter(w => w && !stop.has(w.toLowerCase()))
-  const pick = (words.length >= 2 ? words : cleaned.trim().split(/\s+/)).slice(0, 4)
+
+  if (/^(?:dear|hello|hi|hey)\b/i.test(cleaned) || /hope\s+you(?:'re|\s+are)\s+doing\s+well/i.test(cleaned)) return ''
+
+  const stop = new Set(['a', 'an', 'the', 'this', 'that', 'for', 'of', 'with', 'and', 'or', 'in', 'on', 'to', 'as', 'is', 'it', 'by', 'at', 'from'])
+  const rawWords = cleaned.replace(/[,:;.!?()\[\]]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+  const meaningful = rawWords.filter(w => !stop.has(w.toLowerCase()))
+  const pick = (meaningful.length >= 2 ? meaningful : rawWords).slice(0, 4)
   return pick.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
 }
 
@@ -179,7 +173,8 @@ function loadSessions() {
     return raw
       .filter(s => s && s.id && Array.isArray(s.messages) && s.messages.length > 0)
       .map(s => {
-        if (!s.titleLocked) {
+        const _hasValidSavedTitle = s.title && !/^(?:new conversation|taxonomy consultation|untitled|dear\b|hello\b|hi\b|hey\b)/i.test(String(s.title).trim())
+        if (!s.titleLocked && !_hasValidSavedTitle) {
           const lastComp = [...s.messages].reverse().find(m => m.structured?.comparison_title)
           if (lastComp?.structured?.comparison_title) {
             return { ...s, title: lastComp.structured.comparison_title }
