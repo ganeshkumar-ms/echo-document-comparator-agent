@@ -52,25 +52,50 @@ function cleanFileTitle(name) {
 }
 
 
-function _stripGreetingPrefix(raw) {
+function _stripGreetingPrefix(raw, aiResponse) {
+  if (aiResponse && (aiResponse.rejected || aiResponse.rejection_details || aiResponse.guardrails?.status === 'BLOCKED')) {
+    const t = aiResponse.rejection_details?.title || (aiResponse.guardrails?.action === 'BLOCKED_PROMPT_INJECTION' ? 'Prompt Injection Blocked' : 'Request Blocked')
+    return /blocked/i.test(t) ? t : `${t} Blocked`
+  }
   const full = String(raw || '').trim()
-  const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,65})/i)
-  if (subjMatch && subjMatch[1]) {
-    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '')
+  if (!full) return ''
+  // Reject pure greeting starts before extracting conclusion
+  let cleaned = full
+    .replace(/^(?:dear|hello|hi|hey|good\s+(?:morning|afternoon|evening)|greetings)\b[^\n,.!?]*[,:.!?\n]+\s*/gi, '')
+    .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+finds\s+you\s+well)[^.!?\n]*[.!?\n]*\s*)+/gi, '')
+    .trim()
+
+  const subjMatch = full.match(/(?:^|\n)\s*(?:subject|title|topic|re)\s*:\s*([^\n]{4,60})/i)
+  if (subjMatch && subjMatch[1] && !/^(?:dear|hello|hi|hey)\b/i.test(subjMatch[1].trim())) {
+    return subjMatch[1].trim().replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ')
   }
-  let s = full.replace(/\s+/g, ' ')
-  for (let i = 0; i < 4; i++) {
-    const prev = s
-    s = s
-      .replace(/^(?:hello|hi|hey|dear|good\s+(?:morning|afternoon|evening)|greetings|to\s+whom\s+it\s+may\s+concern)\s+[a-z0-9\s.'-]{0,35}?[,:!\n]+\s*/i, '')
-      .replace(/^(?:hello|hi|hey|dear|greetings)[,!.:\s]+/i, '')
-      .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+(?:email|message)\s+finds\s+you\s+well)|i\s+am\s+writing\s+to\s+(?:inform|let|update|notify)\s+you\s+(?:that\s+)?|please\s+find\s+(?:attached|below)\s+|thank\s+you\s+for\s+(?:your\s+time|reaching\s+out)|thanks\s+for\s+reaching\s+out)[^.!?\n]*[.!?,:\n]*\s*/i, '')
-      .replace(/^(?:subject|re|fw|fwd)\s*:\s*/i, '')
+
+  // Synthesize concise conclusion: Action + Subject + Style (3-5 words)
+  const lower = full.toLowerCase()
+  const actions = ['redesign', 'simplify', 'adapt', 'audit', 'review', 'compare', 'analyze', 'classify', 'migrate', 'model', 'tag', 'taxonomize']
+  const foundAction = actions.find(a => new RegExp(`\\b${a}\\b`, 'i').test(lower))
+  const subjects = ['credit card statement', 'bank statement', 'statement', 'policy', 'notice', 'invoice', 'disclosure', 'accessibility', 'schema', 'taxonomy', 'document']
+  const foundSubject = subjects.find(s => lower.includes(s))
+  const styles = ['formal banking', 'plain english', 'executive', 'customer friendly', 'omnichannel', 'wcag', 'bfsi']
+  const foundStyle = styles.find(st => lower.includes(st))
+
+  if (foundAction && (foundSubject || foundStyle)) {
+    const parts = [foundAction, foundSubject || 'document', foundStyle].filter(Boolean)
+    return parts.join(' ').replace(/\b\w/g, c => c.toUpperCase()).split(/\s+/).slice(0, 5).join(' ')
+  }
+
+  // Strip request boilerplate from remaining non-greeting text
+  for (let i = 0; i < 3; i++) {
+    const prev = cleaned
+    cleaned = cleaned
+      .replace(/^(?:dear|hello|hi|hey|greetings)\b[^\n]*\n?/i, '')
       .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|can\s+u|plz)\s+/i, '')
+      .replace(/^(?:this|the|my|our|it|in)\s+/i, '')
       .trim()
-    if (s === prev) break
+    if (cleaned === prev) break
   }
-  return s.replace(/[,:;.!?-]+$/, '').trim()
+  if (/^(?:dear|hello|hi|hey)\b/i.test(cleaned)) return ''
+  return cleaned.replace(/[,:;.!?-]+$/, '').split(/\s+/).slice(0, 5).join(' ').trim()
 }
 
 function deriveTitle(rawPrompt, docs) {
