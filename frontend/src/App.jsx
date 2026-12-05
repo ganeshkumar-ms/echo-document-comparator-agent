@@ -51,7 +51,24 @@ function cleanFileTitle(name) {
     .trim()
 }
 
+
+function _stripGreetingPrefix(raw) {
+  let s = String(raw || '').trim().replace(/\s+/g, ' ')
+  for (let i = 0; i < 3; i++) {
+    const prev = s
+    s = s
+      .replace(/^(?:hello|hi|hey|dear|good\s+(?:morning|afternoon|evening)|greetings|to\s+whom\s+it\s+may\s+concern)\b[^.!?\n]*[.!?,:\n]+\s*/i, '')
+      .replace(/^(?:i\s+hope\s+(?:you(?:'re|\s+are)\s+doing\s+well|this\s+(?:email|message)\s+finds\s+you\s+well)|thank\s+you\s+for\s+(?:your\s+time|reaching\s+out)|thanks\s+for\s+reaching\s+out)[^.!?\n]*[.!?\n]*\s*/i, '')
+      .replace(/^(?:subject|re|fw|fwd)\s*:\s*/i, '')
+      .replace(/^(?:can\s+you|please|kindly|could\s+you|would\s+you|i\s+want\s+to|i\s+need\s+to|help\s+me|can\s+u|plz)\s+/i, '')
+      .trim()
+    if (s === prev) break
+  }
+  return s
+}
+
 function deriveTitle(rawPrompt, docs) {
+  rawPrompt = _stripGreetingPrefix(rawPrompt)
   if (Array.isArray(docs) && docs.length >= 2) {
     if (docs.length === 2) {
       return `${cleanFileTitle(docs[0].name)} vs ${cleanFileTitle(docs[1].name)}`.slice(0, 56)
