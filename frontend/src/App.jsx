@@ -103,7 +103,7 @@ function _extractAiSemanticTitle(aiResponse) {
   if (aiResponse.rejected || aiResponse.rejection_details || aiResponse.guardrails?.status === 'BLOCKED') {
     return _stripGreetingPrefix('', aiResponse)
   }
-  const candidates = [
+  const titleFields = [
     aiResponse.redesigned_document?.title,
     aiResponse.omnichannel_payload?.campaign_name,
     Array.isArray(aiResponse.channels?.email?.subject_lines) ? aiResponse.channels.email.subject_lines[0] : aiResponse.channels?.email?.subject_lines,
@@ -119,17 +119,14 @@ function _extractAiSemanticTitle(aiResponse) {
     aiResponse.primary_topic,
     Array.isArray(aiResponse.taxonomy) ? aiResponse.taxonomy[0]?.name : '',
     aiResponse.title,
-    aiResponse.what_this_is_about,
-    aiResponse.publish_readiness?.summary,
-    aiResponse.adaptation_readiness?.summary,
-    aiResponse.executive_summary,
-    aiResponse.summary,
   ]
-  for (const raw of candidates) {
+  const prosePattern = /^(?:(?:the|this)\s+(?:document|file|text|notice|statement|message|content|draft|report)\s+(?:contains|has|shows|includes|lacks|is|presents|exhibits|reveals|requires)|there\s+are|several|multiple|overall|the\s+provided)/i
+  for (const raw of titleFields) {
     if (typeof raw !== 'string' || !raw.trim()) continue
     const firstClause = raw.split(/[.!?\n—–]/)[0].trim()
+    if (prosePattern.test(firstClause) || firstClause.split(/\s+/).length > 9) continue
     const clean = _stripGreetingPrefix(firstClause)
-    if (clean && clean.split(/\s+/).length >= 2) {
+    if (clean && !prosePattern.test(clean) && clean.split(/\s+/).length >= 2) {
       return clean.split(/\s+/).slice(0, 4).join(' ')
     }
   }
