@@ -5709,3 +5709,15 @@ html, body {
   box-shadow: none !important;
   filter: grayscale(0.35);
 }
+
+/* Desktop guard: never show mobile drawer scrim on desktop viewports */
+@media (min-width: 769px) {
+  .scrim,
+  .scrim.show {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
