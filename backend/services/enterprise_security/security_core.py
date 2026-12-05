@@ -841,14 +841,20 @@ def enforce_payload_and_ip_guard(
 _BEDROCK_HOOK_INSTALLED = False
 
 
+_ACCURACY_SYSTEM_DIRECTIVE = (
+    "ACCURACY & ZERO-HALLUCINATION RULE: Base every score, date, monetary figure, identifier, "
+    "and finding strictly on verifiable evidence present in the provided input. NEVER invent, shift, "
+    "or assume dates, amounts, names, or citations absent from the source. Preserve masked PCI/PII "
+    "tokens (e.g., 4532-XXXX-XXXX-5566, ***, ABXXXXXX4F) verbatim."
+)
+
+
 def install_bedrock_guardrail_hook() -> bool:
-    """Injects managed Bedrock GuardrailConfig into all Converse calls when BEDROCK_GUARDRAIL_ID is set."""
+    """Enforces deterministic greedy decoding (temperature=0.0), zero-hallucination grounding, and managed Bedrock GuardrailConfig on all Converse calls."""
     global _BEDROCK_HOOK_INSTALLED
     if _BEDROCK_HOOK_INSTALLED:
         return True
     gid = os.environ.get("BEDROCK_GUARDRAIL_ID", "").strip()
-    if not gid:
-        return False
     gver = os.environ.get("BEDROCK_GUARDRAIL_VERSION", "1").strip() or "1"
     try:
         from botocore.client import BaseClient
@@ -856,14 +862,24 @@ def install_bedrock_guardrail_hook() -> bool:
 
         def _guarded_make_api_call(self, operation_name, api_params):
             if operation_name in ("Converse", "ConverseStream") and isinstance(api_params, dict):
-                if "guardrailConfig" not in api_params:
-                    api_params = {
-                        **api_params,
-                        "guardrailConfig": {
-                            "guardrailIdentifier": gid,
-                            "guardrailVersion": gver,
-                        },
+                updated = dict(api_params)
+                # 1. Enforce strict greedy decoding (temperature=0.0, no topP sampling drift)
+                ic = dict(updated.get("inferenceConfig") or {})
+                ic["temperature"] = 0.0
+                ic.pop("topP", None)
+                updated["inferenceConfig"] = ic
+                # 2. Append universal zero-hallucination accuracy directive to system prompt
+                sys_blocks = list(updated.get("system") or [])
+                if not any(_ACCURACY_SYSTEM_DIRECTIVE in str(b.get("text", "")) for b in sys_blocks if isinstance(b, dict)):
+                    sys_blocks.append({"text": _ACCURACY_SYSTEM_DIRECTIVE})
+                updated["system"] = sys_blocks
+                # 3. Attach managed Bedrock Guardrail when configured
+                if gid and "guardrailConfig" not in updated:
+                    updated["guardrailConfig"] = {
+                        "guardrailIdentifier": gid,
+                        "guardrailVersion": gver,
                     }
+                api_params = updated
             return orig_make_api_call(self, operation_name, api_params)
 
         BaseClient._make_api_call = _guarded_make_api_call
