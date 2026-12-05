@@ -770,7 +770,7 @@ def _invoke_bedrock(client, model_id: str, messages: list) -> str:
         modelId=model_id,
         system=[{'text': ECHO_SYSTEM_PROMPT}],
         messages=messages,
-        inferenceConfig={'maxTokens': 1800, 'temperature': 0.15},
+        inferenceConfig={'maxTokens': 1800, 'temperature': 0.0},
     )
     parts = response.get('output', {}).get('message', {}).get('content', [])
     return ''.join(p.get('text', '') for p in parts if isinstance(p, dict))
