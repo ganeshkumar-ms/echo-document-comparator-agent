@@ -205,11 +205,11 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         # Non-Luhn 16-digit order reference NOT falsely redacted as a credit card
         self.assertIn("1111-2222-3333-4445", out)
         # Sensitive PCI SAD (CVV), Luhn PAN, Aadhaar, PAN, SSN redacted; account masked to last-4
-        self.assertIn("[REDACTED_CARD_NUMBER]", out)
-        self.assertIn("[REDACTED_PIN_CVV]", out)
-        self.assertIn("[REDACTED_AADHAAR]", out)
-        self.assertIn("[REDACTED_PAN_ID]", out)
-        self.assertIn("[REDACTED_SSN]", out)
+        self.assertIn("4532-XXXX-XXXX-5566", out)
+        self.assertIn("***", out)
+        self.assertIn("XXXX XXXX", out)
+        self.assertIn("XXXXXX", out)
+        self.assertIn("XXX-XX-", out)
         self.assertIn("1098", out)
         self.assertNotIn("4532-1122-3344-5566", out)
         self.assertNotIn("842", out)
@@ -279,7 +279,7 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         self.assertNotIn("sk-proj-", cleaned["summary"])
         self.assertNotIn("4532-1122-3344-5566", cleaned["summary"])
         self.assertIn("[REDACTED_API_KEY]", cleaned["summary"])
-        self.assertIn("[REDACTED_CARD_NUMBER]", cleaned["summary"])
+        self.assertIn("4532-XXXX-XXXX-5566", cleaned["summary"])
 
     def test_malicious_archive_blocked(self):
         # 1. Zip-Slip path traversal
@@ -330,7 +330,7 @@ class TestEchoEnterpriseSuite(unittest.TestCase):
         cleaned, redactions = es.redact_sensitive_identifiers(structured_md)
         self.assertIn("Payment Card Number (PCI-DSS)", redactions)
         self.assertEqual(len(structured_md.splitlines()), len(cleaned.splitlines()))
-        self.assertIn("| Priya Nair | [REDACTED_CARD_NUMBER] | Rs. 15,000 |", cleaned)
+        self.assertIn("| Priya Nair | 4532-XXXX-XXXX-5566 | Rs. 15,000 |", cleaned)
 
     def test_bfsi_currency_consistency(self):
         mixed_curr = "Statement Summary: Opening Balance Rs. 50,000.00, International Fee $120.00, Closing Balance Rs. 49,880.00."

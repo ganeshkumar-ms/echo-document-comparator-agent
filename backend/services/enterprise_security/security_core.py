@@ -135,31 +135,31 @@ def redact_sensitive_identifiers(text: str) -> Tuple[str, List[str]]:
         # PCI-DSS Sensitive Authentication Data (CVV/CVC/PIN/OTP) — Strictest PCI treatment
         (
             r"(?i)\b(cvv|cvc|cvv2|cid|atm\s+pin|mpin|otp|card\s+pin|security\s+code)\s*([:=]|\bis\b)\s*([0-9]{3,6})\b",
-            r"\1 \2 [REDACTED_PIN_CVV]",
+            r"\1\2 ***",
             "PCI Sensitive Auth Data (CVV/PIN/OTP)",
         ),
         # US SSN
         (
             r"(?i)\b(ssn|social\s+security(?:\s+number)?)\s*([:=]?)\s*(\d{3}[-\s]?\d{2}[-\s]?\d{4})\b",
-            r"\1\2 [REDACTED_SSN]",
+            lambda m: f"{m.group(1)}{m.group(2)} XXX-XX-{m.group(3)[-4:]}",
             "US Social Security Number (SSN)",
         ),
         # Indian Aadhaar (12 digits with explicit context or 4-4-4 spacing)
         (
             r"(?i)\b(aadhaar(?:\s+no|\s+number|\s+id)?)\s*([:=]?)\s*(\d{4}[-\s]\d{4}[-\s]\d{4}|\d{12})\b",
-            r"\1\2 [REDACTED_AADHAAR]",
+            lambda m: f"{m.group(1)}{m.group(2)} XXXX XXXX {m.group(3)[-4:]}",
             "Indian Aadhaar ID",
         ),
         # Indian PAN Card
         (
             r"(?i)\b(pan|pan\s+card|pan\s+number|income\s+tax\s+pan)\s*([:=]?)\s*([A-Z]{5}[0-9]{4}[A-Z])\b",
-            r"\1\2 [REDACTED_PAN_ID]",
+            lambda m: f"{m.group(1)}{m.group(2)} {m.group(3)[:2]}XXXXXX{m.group(3)[-2:]}",
             "Indian Tax PAN",
         ),
         # Bank Account Number -> Mask all but last 4 digits
         (
             r"(?i)\b(account\s+(?:no|number)|a/c\s+no|acct\s+no)\s*([:=]?)\s*([0-9]{9,18})\b",
-            lambda m: f"{m.group(1)}{m.group(2)} [REDACTED_ACCOUNT: XXXX-{m.group(3)[-4:]}]",
+            lambda m: f"{m.group(1)}{m.group(2)} XXXX-{m.group(3)[-4:]}",
             "Bank Account Number (Masked to Last 4)",
         ),
     ]
@@ -179,7 +179,10 @@ def redact_sensitive_identifiers(text: str) -> Tuple[str, List[str]]:
         if _passes_luhn(digits) or is_grouped_4x4:
             if "Payment Card Number (PCI-DSS)" not in redacted_types:
                 redacted_types.append("Payment Card Number (PCI-DSS)")
-            return "[REDACTED_CARD_NUMBER]"
+            sep = "-" if "-" in raw_num else (" " if " " in raw_num else "")
+            if len(digits) >= 12:
+                return f"{digits[:4]}{sep}XXXX{sep}XXXX{sep}{digits[-4:]}" if sep else f"{digits[:4]}{'X' * (len(digits) - 8)}{digits[-4:]}"
+            return f"{digits[:2]}{'X' * max(4, len(digits) - 4)}{digits[-2:]}"
         return raw_num
 
     sanitized = re.sub(r"\b(?:\d{4}[-\s]){3}\d{4}\b|\b\d{13,19}\b", _card_replacer, sanitized)
