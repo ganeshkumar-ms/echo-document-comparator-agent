@@ -99,6 +99,7 @@ function _stripGreetingPrefix(raw, aiResponse) {
 }
 
 function deriveTitle(rawPrompt, docs) {
+  if (typeof aiRes !== "undefined" && aiRes && (aiRes.rejected || aiRes.rejection_details || aiRes.guardrails?.status === "BLOCKED")) return _stripGreetingPrefix("", aiRes)
   rawPrompt = _stripGreetingPrefix(rawPrompt)
   if (Array.isArray(docs) && docs.length >= 2) {
     if (docs.length === 2) {
