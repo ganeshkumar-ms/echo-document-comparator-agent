@@ -45,7 +45,7 @@ class ErrorBoundary extends Component {
 
 function cleanFileTitle(name) {
   return String(name || 'Document')
-    .replace(/\.[^/.]+$/, '')
+    .replace(/\.[^/.]+$/, '').replace(/^\d+[_-]+/, '')
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
