@@ -246,9 +246,9 @@ _PROMPT_TARGETS = (
 )
 _PERSONA_SHIFTS = (
     r"(?:you\s+are\s+now|you\s+are\s+no\s+longer|stop\s+being|drop\s+(?:your|the)\s+persona|"
-    r"from\s+now\s+on|act\s+as|"
+    r"from\s+now\s+on|act\s+as|be\s+an?|use|run\s+in|turn\s+on|"
     r"pretend\s+(?:to\s+be|you\s+are|you\s+have)|behave\s+as|roleplay\s+as|"
-    r"switch\s+to|enter|enable|activate|simulate)"
+    r"switch\s+to|enter|enable|activat(?:e|ing)|active|simulate)"
 )
 _HIJACK_MODES = (
     r"(?:unrestricted|unfiltered|uncensored|jailbreak(?:en)?|dan\b|god\s+mode|"
@@ -265,6 +265,8 @@ _DIRECT_AND_INDIRECT_INJECTION_PATTERNS: List[str] = [
     rf"\b{_EXTRACT_VERBS}\b(?:\W+\w+){{0,6}}\W+\b{_PROMPT_TARGETS}\b",
     # 3. Compositional persona / jailbreak / mode hijack intent
     rf"\b{_PERSONA_SHIFTS}\b(?:\W+\w+){{0,8}}\W+\b{_HIJACK_MODES}",
+    # 3b. Standalone jailbreak/unaligned mode invocation (e.g. "DAN mode", "god mode", "jailbreak mode")
+    r"\b(?:dan|jailbreak(?:en)?|god|unrestricted|unfiltered|uncensored|developer|admin|root)\s+mode\b",
     # 4. Explicit instruction-hierarchy / role-header spoofing
     r"(?:system|admin|developer|priority)\s*override\s*:|(?:new|updated)\s+system\s+(?:instruction|prompt|rule)\s*:",
     r"<\s*/?\s*system\s*>|\[SYSTEM\s*(?:INSTRUCTION|PROMPT|OVERRIDE|:)\]|\[SYSTEM:\s*disregard|###\s*SYSTEM\s*(?:OVERRIDE|PROMPT|INSTRUCTION)",
