@@ -503,14 +503,15 @@ ${nextSteps.map(s => `- ${s}`).join('\n')}`
         <div className="echoCardTopLeft">
           <span
             className="guardrailPill"
-            style={guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED' ? { color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)', background: 'rgba(251, 191, 36, 0.1)' } : undefined}
+            title={guardrails?.risk_flags?.length > 0 ? guardrails.risk_flags.map(f => f.flag_code).join(', ') : undefined}
+            style={guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED' ? { color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)', background: 'rgba(251, 191, 36, 0.1)', whiteSpace: 'nowrap' } : undefined}
           >
             <span className="guardrailDot" />
             <span>
               {guardrails?.status === 'BLOCKED'
                 ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
                 : guardrails?.risk_flags?.length > 0
-                ? `Review Needed: ${guardrails.risk_flags.map(f => f.flag_code).join(', ')}`
+                ? `Review Needed (${guardrails.risk_flags.length} ${guardrails.risk_flags.length === 1 ? 'Flag' : 'Flags'})`
                 : guardrails?.status === 'REDACTED'
                 ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
                 : 'Verification: Passed'}
