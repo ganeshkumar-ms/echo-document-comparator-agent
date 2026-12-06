@@ -579,7 +579,17 @@ def classify_user_intent(
 
     # Newly uploaded document + optional instruction
     if has_document and not is_followup_on_active_doc:
-        if raw and not ACTION_INTENT_RE.search(norm) and (raw.endswith('?') or QUESTION_LEAD_RE.match(norm)):
+        tokens = set(re.findall(r'[a-z]+', norm))
+        if (
+            raw
+            and not ACTION_INTENT_RE.search(norm)
+            and (
+                raw.endswith('?')
+                or QUESTION_LEAD_RE.match(norm)
+                or QUESTION_ANYWHERE_RE.search(norm)
+                or bool(tokens & DOCUMENT_FIELD_TOKENS)
+            )
+        ):
             return {
                 'intent': 'qa',
                 'normalized_text': norm,
