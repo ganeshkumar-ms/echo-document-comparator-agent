@@ -65,8 +65,16 @@ function _stripGreetingPrefix(raw, aiResponse) {
   )
   if (_isBlocked) {
     const g = aiResponse.guardrails || aiResponse.guardrail_details?.guardrails || {}
+    const actionTitle = g.action === 'BLOCKED_PROMPT_INJECTION'
+      ? 'Prompt Injection'
+      : g.action === 'BLOCKED_SENSITIVE_CREDENTIALS'
+        ? 'Sensitive Credentials'
+        : g.action === 'BLOCKED_UNWANTED_CONTENT'
+          ? 'Unsafe Request'
+          : ''
     const rawAction = String(
       aiResponse.rejection_details?.title ||
+      actionTitle ||
       g.triggered_rule ||
       aiResponse.guardrail_details?.reason ||
       g.action ||
