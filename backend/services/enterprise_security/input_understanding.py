@@ -292,8 +292,13 @@ def _check_domain_input_fit(raw: str, norm: str, agent_id: str) -> str | None:
             "Please attach a statement file or paste statement text containing balances, amounts, or transactions."
         )
 
-    if aid in ('index', 'lens'):
+    if aid == 'index':
         if word_count >= 12 or _STRUCTURED_CONTENT_RE.search(raw):
+            return None
+        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+
+    if aid == 'lens':
+        if word_count >= 18 or _STRUCTURED_CONTENT_RE.search(raw):
             return None
         return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
 
