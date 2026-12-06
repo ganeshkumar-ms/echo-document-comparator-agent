@@ -14,8 +14,8 @@ def build_viewer_html(file_name: str, extracted_text: str, version_label: str = 
   body {{
     margin: 0;
     padding: 24px;
-    background: #140303;
-    color: #f8eeee;
+    background: #04182b;
+    color: #e2e8f0;
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     line-height: 1.65;
   }}
@@ -31,7 +31,7 @@ def build_viewer_html(file_name: str, extracted_text: str, version_label: str = 
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 1.4px;
-    color: #ff7b7b;
+    color: #38bdf8;
     background: rgba(255, 36, 36, 0.14);
     border: 1px solid rgba(255, 36, 36, 0.35);
     padding: 4px 10px;
@@ -53,7 +53,7 @@ def build_viewer_html(file_name: str, extracted_text: str, version_label: str = 
     font-family: "JetBrains Mono", Consolas, monospace;
     font-size: 13.5px;
     line-height: 1.7;
-    color: #fce9e9;
+    color: #e2e8f0;
   }}
 </style>
 </head>
