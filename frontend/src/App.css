@@ -5832,16 +5832,18 @@ html, body {
   color: #6ee7b7;
 }
 
+.bubble.user:has(.userInlineEdit) {
+  width: min(88%, 620px);
+}
 .userInlineEdit {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 260px;
   width: 100%;
 }
 .userInlineTextarea {
   width: 100%;
-  min-width: 240px;
+  height: 76px;
   background: rgba(2, 10, 22, 0.72);
   border: 1px solid rgba(56, 189, 248, 0.42);
   border-radius: 10px;
@@ -5850,7 +5852,8 @@ html, body {
   font-size: 14px;
   line-height: 1.5;
   padding: 8px 10px;
-  resize: vertical;
+  resize: none;
+  overflow-y: auto;
   outline: none;
   box-sizing: border-box;
 }
