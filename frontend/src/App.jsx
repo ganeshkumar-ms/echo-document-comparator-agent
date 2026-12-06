@@ -981,6 +981,10 @@ export default function App() {
                                 <textarea
                                   className="userInlineTextarea"
                                   value={editingText}
+                                  onFocus={e => {
+                                    const len = e.currentTarget.value.length
+                                    e.currentTarget.setSelectionRange(len, len)
+                                  }}
                                   onChange={e => setEditingText(e.target.value)}
                                   onKeyDown={e => {
                                     if (e.key === 'Enter' && !e.shiftKey) {
