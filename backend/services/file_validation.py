@@ -4,7 +4,14 @@ import zipfile
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-AGENT_FILE_POLICY = {'name': 'ECHO', 'supports_vision': True, 'supports_zip': True, 'max_bytes': 10485760, 'supported_formats': 'PDF (digital or scanned), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, JSON, XML, YAML, SQL, HTML, Markdown (.md), TXT, Source Code, Images (.png, .jpg, .webp, .gif), and ZIP archives'}
+AGENT_FILE_POLICY = {
+    'name': 'ECHO',
+    'supports_vision': False,
+    'supports_zip': True,
+    'max_bytes': 10485760,
+    'allowed_exts': {'.csv', '.docx', '.htm', '.html', '.json', '.md', '.pdf', '.txt', '.xlsx', '.xml', '.zip'},
+    'supported_formats': '2+ Documents: PDF, Word (.docx), TXT, Markdown (.md), CSV, Excel (.xlsx), JSON, XML, HTML, or ZIP folder',
+}
 
 IMAGE_EXTS = {
     '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tiff', '.tif', '.ico', '.heic', '.avif',
