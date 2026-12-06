@@ -192,6 +192,22 @@ def validate_file_pre_extract(
             policy=pol,
         )
 
+    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents
+    if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
+        head_txt = data[:65536].decode('utf-8', errors='ignore')
+        if re.search(r'<\s*(?:script|iframe|object|embed)\b|javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=', head_txt, re.I):
+            return _build_rejection(
+                reason_code='ACTIVE_XSS_SCRIPT_BLOCKED',
+                title='Active HTML / JavaScript XSS Blocked',
+                filename=fname,
+                detected_type=detected_type,
+                size_bytes=size_bytes,
+                why=f"'{fname}' contains active HTML/JavaScript XSS (<script>, event handler, or javascript: URI).",
+                technical_detail='Active XSS script/event-handler pattern matched in pre-extraction scan.',
+                how_to_fix='Remove executable <script> tags, inline event handlers, and javascript: URIs before uploading.',
+                policy=pol,
+            )
+
     # 1b. Raw Credential & Access Key File Guardrail (PCI-DSS & GLBA)
     is_cred_name = bool(re.search(r'(?i)(?:^|[_\-/\\])(?:access[_\-]?keys?\.csv|credentials?\.csv|\.env(?:\.\w+)?|id_rsa|id_ed25519|private[_\-]?key\.pem)$', fname))
     has_raw_key = bool(detect_usable_secrets(data[:16384].decode('utf-8', errors='ignore')))
