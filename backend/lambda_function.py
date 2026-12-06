@@ -163,7 +163,12 @@ def lambda_handler(event, context):
         _src_ip = (event.get('requestContext') or {}).get('http', {}).get('sourceIp') or 'unknown'
         _raw_len = len(event.get('body') or '')
         _hdrs = {str(k).lower(): str(v).lower() for k, v in (event.get('headers') or {}).items()}
-        _max_chars = 25_000_000 if 'multipart/form-data' in _hdrs.get('content-type', '') else 60_000
+        _body_head = (event.get('body') or '')[:4096]
+        _is_file_req = (
+            'multipart/form-data' in _hdrs.get('content-type', '')
+            or any(k in _body_head for k in ('"file_content_b64"', '"image_b64"', '"file_b64"', '"files"', '"data:image/', '"content_b64"', '"file"'))
+        )
+        _max_chars = 25_000_000 if _is_file_req else 60_000
         _ip_guard_rej = enforce_payload_and_ip_guard(_src_ip, _raw_len, max_chars=_max_chars)
         if _ip_guard_rej:
             return _json_response(_ip_guard_rej.get('status_code', 429), {
