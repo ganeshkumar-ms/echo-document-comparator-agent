@@ -919,20 +919,19 @@ export default function App() {
                   {activeMessages.map((msg, idx) => {
                     const isLastAi = msg.role === 'assistant' && idx === lastAiIndex
                     const isRejection = msg.structured?.rejected || msg.structured?.rejection_details || (typeof msg.content === 'string' && msg.content.includes('File Not Accepted')) || (typeof msg.structured?.message === 'string' && msg.structured.message.includes('File Not Accepted'))
-                    return (
-                      <div
-                        key={msg.id || idx}
-                        ref={isLastAi ? lastAiRef : null}
-                        className={`bubble ${msg.role === 'user' ? 'user' : isRejection ? 'ai rejectionBubble' : 'ai'}`}
-                      >
-                        {msg.role === 'user' && Array.isArray(msg.docs) && msg.docs.length > 0 && (
-                          <div className="userDocs">
-                            {msg.docs.map((doc, dIdx) => (
-                              <div key={`${doc.name}-${dIdx}`} className="docPill">
-                                <span className="docVerTag">{doc.versionLabel || `Doc ${dIdx + 1}`}</span>
-                                <span className="docPillName">{doc.name}</span>
-                                {doc.size && <span className="docPillSize">{doc.size}</span>}
-                                <button
+                    if (msg.role === 'user') {
+                      const hasUserText = Boolean(msg.content && String(msg.content).trim())
+                      return (
+                        <div key={msg.id || idx} className="userMsgGroup">
+                          <div className="bubble user">
+                            {Array.isArray(msg.docs) && msg.docs.length > 0 && (
+                              <div className="userDocs">
+                                {msg.docs.map((doc, dIdx) => (
+                                  <div key={`${doc.name}-${dIdx}`} className="docPill">
+                                    <span className="docVerTag">{doc.versionLabel || `Doc ${dIdx + 1}`}</span>
+                                    <span className="docPillName">{doc.name}</span>
+                                    {doc.size && <span className="docPillSize">{doc.size}</span>}
+                                    <button
                                   type="button"
                                   className="docOpenBtn"
                                   onClick={() => openDocumentsInViewer(msg.docs, dIdx)}
@@ -944,33 +943,52 @@ export default function App() {
                           </div>
                         )}
 
-                        {msg.role === 'user' ? (
-                          msg.content && String(msg.content).trim() ? (
-                            <>
-                              <div className="userText">{msg.content}</div>
-                              <div className="userMsgActions">
-                                <button
-                                  type="button"
-                                  className={`userMsgActionBtn${copiedMsgId === (msg.id || idx) ? ' copied' : ''}`}
-                                  onClick={() => handleCopyUserText(msg.id || idx, msg.content)}
-                                  title="Copy input"
-                                  aria-label="Copy input"
-                                >
-                                  {copiedMsgId === (msg.id || idx) ? '✓ Copied' : 'Copy'}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="userMsgActionBtn"
-                                  onClick={() => handleEditUserText(msg.content)}
-                                  title="Edit input"
-                                  aria-label="Edit input"
-                                >
-                                  Edit
-                                </button>
-                              </div>
-                            </>
-                          ) : null
-                        ) : msg.structured ? (
+                            {hasUserText && <div className="userText">{msg.content}</div>}
+                          </div>
+                          {hasUserText && (
+                            <div className="userMsgActions">
+                              <button
+                                type="button"
+                                className={`userMsgActionBtn${copiedMsgId === (msg.id || idx) ? ' copied' : ''}`}
+                                onClick={() => handleCopyUserText(msg.id || idx, msg.content)}
+                                title={copiedMsgId === (msg.id || idx) ? 'Copied' : 'Copy'}
+                                aria-label="Copy"
+                              >
+                                {copiedMsgId === (msg.id || idx) ? (
+                                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12" />
+                                  </svg>
+                                ) : (
+                                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                  </svg>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="userMsgActionBtn"
+                                onClick={() => handleEditUserText(msg.content)}
+                                title="Edit"
+                                aria-label="Edit"
+                              >
+                                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                  <path d="M12 20h9" />
+                                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                                </svg>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    }
+                    return (
+                      <div
+                        key={msg.id || idx}
+                        ref={isLastAi ? lastAiRef : null}
+                        className={`bubble ${isRejection ? 'ai rejectionBubble' : 'ai'}`}
+                      >
+                        {msg.structured ? (
                           <EchoResultCard data={msg.structured} guardrails={msg.structured?.guardrails || msg.guardrails} />
                         ) : (
                           <div className="chatProse">

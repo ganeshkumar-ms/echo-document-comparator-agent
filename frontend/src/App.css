@@ -5789,40 +5789,45 @@ html, body {
   box-shadow: none !important;
 }
 
+.userMsgGroup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: flex-end;
+  margin-left: auto;
+  margin-right: 0;
+  width: 100%;
+}
 .userMsgActions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 4px;
+  margin-top: 5px;
+  padding-right: 4px;
   opacity: 0.72;
   transition: opacity 0.15s ease;
 }
-.bubble.user:hover .userMsgActions,
+.userMsgGroup:hover .userMsgActions,
 .userMsgActions:focus-within {
   opacity: 1;
 }
 .userMsgActionBtn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(226, 232, 240, 0.9);
-  font-size: 11.5px;
-  font-weight: 500;
-  line-height: 1.2;
+  justify-content: center;
+  padding: 5px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: rgba(148, 163, 184, 0.9);
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .userMsgActionBtn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
   color: #ffffff;
 }
 .userMsgActionBtn.copied {
-  border-color: rgba(52, 211, 153, 0.45);
   color: #6ee7b7;
 }
