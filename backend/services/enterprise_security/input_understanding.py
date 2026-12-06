@@ -206,8 +206,8 @@ AGENT_DESCRIPTIONS: dict[str, dict[str, str]] = {
     },
     'glance': {
         'name': 'GLANCE',
-        'action': 'analyze a financial statement (bank, card, loan, or ledger statement)',
-        'example': "attach a statement file or paste statement text containing balances, amounts, or transactions",
+        'action': 'analyze uploaded financial statements (bank, card, loan, or ledger statements)',
+        'example': "attach a statement file (PDF, CSV, XLSX, TXT)",
     },
     'grid': {
         'name': 'GRID',
@@ -216,23 +216,23 @@ AGENT_DESCRIPTIONS: dict[str, dict[str, str]] = {
     },
     'index': {
         'name': 'INDEX',
-        'action': 'extract metadata and enterprise/SEO tags from documents or substantive content',
-        'example': "attach a document (PDF, DOCX, TXT, MD, HTML) or paste the full content you want tagged",
+        'action': 'extract metadata and enterprise/SEO tags from uploaded documents',
+        'example': "attach a document (PDF, DOCX, TXT, MD, HTML)",
     },
     'lens': {
         'name': 'LENS',
-        'action': 'review drafts, SOPs, contracts, or communications for compliance and quality',
-        'example': "attach a document or paste the full content you want reviewed",
+        'action': 'review uploaded drafts, SOPs, contracts, or communications for compliance and quality',
+        'example': "attach a document (PDF, DOCX, TXT)",
     },
     'sortia': {
         'name': 'SORTIA',
-        'action': 'classify documents into enterprise categories and retention tiers',
-        'example': "attach a document (or ZIP archive) or paste the document text to classify",
+        'action': 'classify uploaded documents into enterprise categories and retention tiers',
+        'example': "attach a document (or ZIP archive)",
     },
     'taxora': {
         'name': 'TAXORA',
-        'action': 'classify content into your enterprise taxonomy and topic hierarchy',
-        'example': "attach a document or paste the content you want classified",
+        'action': 'classify uploaded documents into your enterprise taxonomy and topic hierarchy',
+        'example': "attach a document",
     },
 }
 
