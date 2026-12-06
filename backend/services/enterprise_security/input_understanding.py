@@ -181,8 +181,8 @@ DOCUMENT_FIELD_TOKENS: set[str] = {
 AGENT_DESCRIPTIONS: dict[str, dict[str, str]] = {
     'claria': {
         'name': 'CLARIA',
-        'action': 'analyze, redesign, or answer questions about a customer communication',
-        'example': "attach or paste the document, then ask a question (like 'What is the CVV?') or request a change (like 'Make it more empathetic')",
+        'action': 'analyze, simplify, or answer questions about a customer communication',
+        'example': "attach or paste the document you want me to work on, or ask a question",
     },
     'adapta': {
         'name': 'ADAPTA',
@@ -425,23 +425,19 @@ def _clarification_reply(
         if reason == 'gibberish':
             pool = [
                 (
-                    "I didn't quite understand that input. Could you clarify what you'd like me to do with this document? "
-                    "You can ask a specific question (for example, about a balance, date, or masked field) "
-                    "or request a change (for example, 'make it more empathetic')."
+                    "I didn't quite understand that input. Could you clarify what you'd like me to do with this document?"
                 ),
                 (
-                    "I'm not sure what you'd like to check or update in this document. "
-                    "Please type a clear question or tell me the specific change you want."
+                    "I'm not sure what you'd like to check or update in this document. Please share a clear question or instruction."
                 ),
             ]
         else:
             pool = [
                 (
-                    "Could you clarify what you'd like me to check or change in this document? "
-                    "Ask a specific question or tell me how you'd like it updated."
+                    "Could you clarify what you'd like me to check or change in this document?"
                 ),
                 (
-                    "Please share a bit more detail on what you'd like from this document—a specific question or an edit instruction."
+                    "Please share a bit more detail on what you'd like from this document."
                 ),
             ]
     elif reason == 'gibberish':
@@ -567,13 +563,9 @@ def classify_user_intent(
         }
 
     # No document attached and no active document:
-    # Allow explicit general domain questions (with '?') for non-code-only agents unless referring to missing doc fields
+    # Normal conversational questions (e.g. "what is the cvv", "how does this work") should be answered naturally via QA
     tokens = re.findall(r'[a-z]+', norm)
-    token_set = set(tokens)
-    has_doc_field_ref = bool(token_set & DOCUMENT_FIELD_TOKENS)
-
-    if (raw.endswith('?') or QUESTION_LEAD_RE.match(norm)) and len(tokens) >= 4 and not has_doc_field_ref:
-        # Even for questions, ALLY should answer WCAG questions in chat, not audit prose
+    if raw.endswith('?') or QUESTION_LEAD_RE.match(norm) or (len(tokens) >= 2 and QUESTION_ANYWHERE_RE.search(norm)):
         return {
             'intent': 'qa',
             'normalized_text': norm,
