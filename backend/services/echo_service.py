@@ -817,6 +817,24 @@ def compare_or_chat(
     if not docs and clean_msg and GREETING_REGEX.match(clean_msg):
         return {'type': 'chat', 'message': _pick_non_repeating_greeting(safe_history)}
 
+    if not docs and clean_msg:
+        from .enterprise_security import classify_user_intent
+        has_hist_doc = any(len(str(m.get('content', ''))) > 120 for m in (safe_history or []))
+        intent_res = classify_user_intent(
+            clean_msg,
+            agent_id='echo',
+            has_document=has_hist_doc,
+            is_followup_on_active_doc=has_hist_doc,
+        )
+        if intent_res['intent'] == 'clarify':
+            return {
+                'type': 'chat',
+                'message': intent_res['clarification_message'],
+                'guardrails': msg_guard.get('guardrails', {'status': 'PASSED'}),
+            }
+        if intent_res.get('corrections'):
+            clean_msg = f"{clean_msg}\n(Interpreted request: {intent_res['normalized_text']})"
+
     # If only 1 document is attached and no comparison instruction
     if len(docs) == 1 and not clean_msg:
         single_doc = docs[0]

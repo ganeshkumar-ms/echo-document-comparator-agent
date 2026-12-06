@@ -1,0 +1,469 @@
+"""Shared input understanding, misspelling normalization, and ambiguity clarification for all 11 agents.
+
+Runs AFTER security guardrails pass. Never mutates or bypasses guardrail checks.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from typing import Any
+
+# Common chat shorthand / frequent typos mapped to canonical words (for intent classification only)
+SHORTHAND_MAP: dict[str, str] = {
+    'wht': 'what',
+    'whst': 'what',
+    'waht': 'what',
+    'wat': 'what',
+    'whats': 'what is',
+    "what's": 'what is',
+    'hw': 'how',
+    'hwo': 'how',
+    'shw': 'show',
+    'shwo': 'show',
+    'pls': 'please',
+    'plz': 'please',
+    'plse': 'please',
+    'thx': 'thanks',
+    'thnx': 'thanks',
+    'tnx': 'thanks',
+    'ty': 'thanks',
+    'u': 'you',
+    'ur': 'your',
+    'r': 'are',
+    'msg': 'message',
+    'doc': 'document',
+    'docs': 'documents',
+    'stmt': 'statement',
+    'bal': 'balance',
+    'num': 'number',
+    'no': 'number',
+    'acct': 'account',
+    'acc': 'account',
+    'info': 'information',
+    'expln': 'explain',
+    'explian': 'explain',
+    'sumarize': 'summarize',
+    'summrize': 'summarize',
+    'summarze': 'summarize',
+    'redsign': 'redesign',
+    'redesgn': 'redesign',
+    'rewordd': 'reword',
+    'simplfy': 'simplify',
+    'simpliy': 'simplify',
+    'empathtic': 'empathetic',
+    'empahty': 'empathy',
+    'forml': 'formal',
+    'profssional': 'professional',
+    'audt': 'audit',
+    'complnce': 'compliance',
+    'complianc': 'compliance',
+    'taxnomy': 'taxonomy',
+    'classfy': 'classify',
+    'clsify': 'classify',
+    'migrte': 'migrate',
+    'compar': 'compare',
+    'revw': 'review',
+    'hlep': 'help',
+    'hepl': 'help',
+    'balnce': 'balance',
+    'numbr': 'number',
+    'overdu': 'overdue',
+    'statemnt': 'statement',
+    'statmnt': 'statement',
+    'dat': 'date',
+    'custmr': 'customer',
+    'amt': 'amount',
+    'amnt': 'amount',
+    'chck': 'check',
+    'chek': 'check',
+    'fnd': 'find',
+    'tel': 'tell',
+    'giv': 'give',
+    'gve': 'give',
+    'mak': 'make',
+    'mke': 'make',
+    'chng': 'change',
+    'chnge': 'change',
+    'updte': 'update',
+    'convrt': 'convert',
+    'trnslate': 'translate',
+    'accessiblity': 'accessibility',
+    'acessibility': 'accessibility',
+}
+
+# Vocabulary for fuzzy misspelling correction (difflib)
+KNOWN_VOCAB: tuple[str, ...] = (
+    # Question / lookup words
+    'what', 'which', 'who', 'whose', 'where', 'when', 'why', 'how',
+    'show', 'tell', 'explain', 'list', 'summarize', 'summary', 'find', 'check',
+    'give', 'display', 'read', 'extract', 'verify', 'confirm', 'clarify',
+    'does', 'could', 'would', 'should', 'there', 'about', 'mean', 'meaning',
+    # Action / transformation words
+    'rewrite', 'redesign', 'rephrase', 'reword', 'simplify', 'tone', 'formal',
+    'empathetic', 'empathy', 'warm', 'softer', 'gentle', 'gentler', 'friendly',
+    'polite', 'respectful', 'conversational', 'concise', 'shorter', 'brief',
+    'professional', 'corporate', 'make', 'want', 'change', 'refine', 'convert',
+    'format', 'translate', 'adapt', 'migrate', 'classify', 'categorize', 'tag',
+    'audit', 'review', 'compare', 'model', 'analyze', 'analyse', 'inspect',
+    'export', 'download', 'update', 'reclassify', 'retag', 'accessibility',
+    # Domain / document terms
+    'document', 'statement', 'account', 'balance', 'opening', 'closing',
+    'credit', 'debit', 'card', 'number', 'masked', 'redacted', 'overdue',
+    'payment', 'notice', 'date', 'customer', 'amount', 'total', 'transaction',
+    'transactions', 'compliance', 'taxonomy', 'metadata', 'schema', 'content',
+    'channel', 'email', 'sms', 'push', 'whatsapp', 'html', 'json', 'yaml',
+    'help', 'hello', 'thanks', 'please',
+)
+
+# Short domain acronyms & valid short words that must NEVER be flagged as gibberish
+VALID_SHORT_TOKENS: set[str] = {
+    'hi', 'ok', 'no', 'yes', 'cvv', 'pan', 'ssn', 'tin', 'ein', 'kyc', 'aml',
+    'upi', 'emi', 'apr', 'apy', 'atm', 'pin', 'otp', 'ifsc', 'iban', 'swift',
+    'pdf', 'csv', 'txt', 'xml', 'sql', 'url', 'uri', 'api', 'sdk', 'cli',
+    'cms', 'crm', 'erp', 'seo', 'roi', 'kpi', 'sla', 'faq', 'tos', 'pii',
+    'pci', 'dss', 'wcag', 'aria', 'html', 'json', 'yaml', 'xslt', 'http',
+    'https', 'docx', 'xlsx', 'pptx', 'jwt', 'due', 'fee', 'tax', 'gst', 'vat',
+    'id', 'dob', 'age', 'all', 'any', 'new', 'old', 'get', 'set', 'fix', 'run',
+}
+
+KEYBOARD_MASH_SUBSTRINGS: tuple[str, ...] = (
+    'asdf', 'qwer', 'zxcv', 'hjkl', 'uiop', 'dfgh', 'cvbn', 'fghj', 'wert',
+    'sdfg', 'xcvb', 'bnm', 'qaz', 'wsx', 'edc', 'rfv',
+)
+
+ACTION_INTENT_RE = re.compile(
+    r'\b(?:'
+    r'rewrite|redesign|rephrase|reword|simplify|tone|tune|formal|corporate|'
+    r'professional|empathetic|empathy|warm|softer|soften|gentle|gentler|kind|'
+    r'compassionate|reassuring|supportive|polite|respectful|friendly|friendlier|'
+    r'conversational|concise|shorter|brief|clearer|plain\s+english|make\s+it|'
+    r'want\s+it|change\s+the|less\s+harsh|not\s+harsh|too\s+harsh|refine|'
+    r'convert|format|translate|adapt|migrate|reclassify|retag|re-audit|export'
+    r')\b',
+    re.IGNORECASE,
+)
+
+QUESTION_LEAD_RE = re.compile(
+    r'^(?:what|which|who|whose|where|when|why|how|is|are|can|could|does|do|did|'
+    r'will|would|should|explain|tell|list|summarize|find|check|show|give|verify|confirm)\b',
+    re.IGNORECASE,
+)
+
+QUESTION_ANYWHERE_RE = re.compile(
+    r'\b(?:what|which|who|whose|where|when|why|how|explain|tell\s+me|show|give\s+me|find|check|summarize|list)\b',
+    re.IGNORECASE,
+)
+
+GREETING_RE = re.compile(
+    r'^(?:hi+|hello+|hey+|hlo|hola|good\s+(?:morning|afternoon|evening)|'
+    r'ok|okay|thanks|thank\s+you|bye|goodbye)[\s!.,?]*$',
+    re.IGNORECASE,
+)
+
+META_HELP_RE = re.compile(
+    r'\b(?:what\s+(?:can|do)\s+you\s+do|who\s+are\s+you|how\s+do\s+(?:you|i)\s+(?:use|work)|'
+    r'your\s+capabilities|help\s+me\s+get\s+started|^help$)\b',
+    re.IGNORECASE,
+)
+
+DOCUMENT_FIELD_TOKENS: set[str] = {
+    'cvv', 'pan', 'ssn', 'pin', 'otp', 'iban', 'ifsc', 'swift', 'card',
+    'balance', 'opening', 'closing', 'credit', 'credits', 'debit', 'debits',
+    'amount', 'total', 'due', 'overdue', 'date', 'notice', 'customer', 'name',
+    'account', 'number', 'statement', 'fee', 'fees', 'rate', 'apr', 'interest',
+    'penalty', 'limit', 'minimum', 'payment', 'address', 'email', 'phone',
+    'transaction', 'transactions', 'summary', 'page', 'section', 'clause',
+    'disclosure', 'score', 'severity', 'issue', 'issues', 'violation', 'violations',
+    'tag', 'tags', 'category', 'taxonomy', 'entity', 'entities', 'diff', 'difference',
+}
+
+AGENT_DESCRIPTIONS: dict[str, dict[str, str]] = {
+    'claria': {
+        'name': 'CLARIA',
+        'action': 'analyze, redesign, or answer questions about a customer communication',
+        'example': "attach or paste the document, then ask a question (like 'What is the CVV?') or request a change (like 'Make it more empathetic')",
+    },
+    'adapta': {
+        'name': 'ADAPTA',
+        'action': 'adapt a message or document across channels (Email, SMS, Push, WhatsApp, Web)',
+        'example': "attach or paste the message you want adapted",
+    },
+    'ally': {
+        'name': 'ALLY',
+        'action': 'audit content or a URL for WCAG accessibility issues',
+        'example': "paste HTML/content, enter a URL, or attach a file to audit",
+    },
+    'bridge': {
+        'name': 'BRIDGE',
+        'action': 'migrate or convert content between CMS platforms',
+        'example': "attach or paste the source content and mention your target CMS (e.g., Contentful, Sanity, Strapi)",
+    },
+    'echo': {
+        'name': 'ECHO',
+        'action': 'compare two documents or check differences between versions',
+        'example': "upload or paste the two documents you'd like me to compare",
+    },
+    'glance': {
+        'name': 'GLANCE',
+        'action': 'analyze a financial statement for clarity, anomalies, and key takeaways',
+        'example': "attach or paste the statement you'd like analyzed",
+    },
+    'grid': {
+        'name': 'GRID',
+        'action': 'design a structured content model or schema from your content',
+        'example': "attach a document or describe the content types you want modeled",
+    },
+    'index': {
+        'name': 'INDEX',
+        'action': 'extract structured metadata and SEO/enterprise tags from content',
+        'example': "attach or paste the document you want tagged",
+    },
+    'lens': {
+        'name': 'LENS',
+        'action': 'review content for compliance, clarity, tone, and quality issues',
+        'example': "attach or paste the content you want reviewed",
+    },
+    'sortia': {
+        'name': 'SORTIA',
+        'action': 'classify documents into enterprise categories and retention tiers',
+        'example': "attach or paste the document you want classified",
+    },
+    'taxora': {
+        'name': 'TAXORA',
+        'action': 'classify content into your enterprise taxonomy and topic hierarchy',
+        'example': "attach or paste the content you want classified",
+    },
+}
+
+
+def normalize_input(text: str) -> dict[str, Any]:
+    """Normalize shorthand and common misspellings for intent detection."""
+    raw = (text or '').strip()
+    if not raw:
+        return {'original': '', 'normalized': '', 'corrections': {}}
+
+    corrections: dict[str, str] = {}
+    out_tokens: list[str] = []
+
+    for tok in re.findall(r"[A-Za-z0-9']+|[^\w\s]", raw):
+        low = tok.lower()
+        if not re.match(r"^[a-z']+$", low):
+            out_tokens.append(low)
+            continue
+        if low in SHORTHAND_MAP:
+            rep = SHORTHAND_MAP[low]
+            corrections[tok] = rep
+            out_tokens.append(rep)
+        elif low in VALID_SHORT_TOKENS or low in KNOWN_VOCAB or low in DOCUMENT_FIELD_TOKENS:
+            out_tokens.append(low)
+        elif len(low) >= 4:
+            matches = difflib.get_close_matches(low, KNOWN_VOCAB, n=1, cutoff=0.76)
+            if matches:
+                corrections[tok] = matches[0]
+                out_tokens.append(matches[0])
+            else:
+                out_tokens.append(low)
+        else:
+            out_tokens.append(low)
+
+    norm = re.sub(r'\s+([?!.,;:])', r'\1', ' '.join(out_tokens)).strip()
+    return {'original': raw, 'normalized': norm, 'corrections': corrections}
+
+
+def _looks_like_gibberish_token(tok: str) -> bool:
+    low = tok.lower()
+    if low in VALID_SHORT_TOKENS or low in KNOWN_VOCAB or low in DOCUMENT_FIELD_TOKENS or low in SHORTHAND_MAP:
+        return False
+    if len(low) == 1:
+        return True
+    if re.search(r'(.)\1{3,}', low):
+        return True
+    if any(k in low for k in KEYBOARD_MASH_SUBSTRINGS):
+        return True
+    if len(low) >= 4 and not re.search(r'[aeiouy]', low):
+        return True
+    if len(low) >= 5 and re.search(r'[bcdfghjklmnpqrstvwxz]{5,}', low):
+        return True
+    return False
+
+
+def is_gibberish_or_random(text: str) -> bool:
+    """Return True if the input is pure noise, keyboard mash, or unintelligible random text."""
+    raw = (text or '').strip()
+    if not raw:
+        return True
+
+    # Pure punctuation / symbols
+    alpha_num = re.findall(r'[A-Za-z0-9]+', raw)
+    if not alpha_num:
+        return True
+
+    # Pure short digits with no words (e.g., "123", "99999")
+    if all(t.isdigit() for t in alpha_num) and len(''.join(alpha_num)) <= 10:
+        return True
+
+    words = re.findall(r'[A-Za-z]+', raw)
+    if not words:
+        return False
+
+    # Single 1-char word like "x" or "a"
+    if len(words) == 1 and len(words[0]) == 1 and words[0].lower() not in ('i',):
+        return True
+
+    gib_count = sum(1 for w in words if _looks_like_gibberish_token(w))
+    if gib_count == len(words) and len(words) <= 4:
+        return True
+    if len(words) >= 2 and (gib_count / len(words)) >= 0.75:
+        return True
+
+    return False
+
+
+def _clarification_reply(agent_id: str, reason: str, has_document: bool) -> str:
+    meta = AGENT_DESCRIPTIONS.get(agent_id.lower(), AGENT_DESCRIPTIONS['claria'])
+    if has_document:
+        if reason == 'gibberish':
+            return (
+                "I didn't quite understand that input. Could you clarify what you'd like me to do with this document? "
+                "You can ask a specific question (for example, about a balance, date, or masked field) "
+                "or request a change (for example, 'make it more empathetic')."
+            )
+        return (
+            "Could you clarify what you'd like me to check or change in this document? "
+            "Ask a specific question or tell me how you'd like it updated."
+        )
+    if reason == 'gibberish':
+        return (
+            f"I didn't quite catch that—could you clarify what you'd like {meta['name']} to help with? "
+            f"You can {meta['example']}."
+        )
+    return (
+        f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+    )
+
+
+def classify_user_intent(
+    text: str,
+    agent_id: str = 'claria',
+    has_document: bool = False,
+    is_followup_on_active_doc: bool = False,
+) -> dict[str, Any]:
+    """Classify user input into greeting | qa | action | clarify, with misspelling tolerance."""
+    raw = (text or '').strip()
+    norm_info = normalize_input(raw)
+    norm = norm_info['normalized']
+
+    if not raw:
+        return {
+            'intent': 'clarify',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': _clarification_reply(agent_id, 'empty', has_document),
+        }
+
+    if GREETING_RE.match(norm):
+        return {
+            'intent': 'greeting',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': None,
+        }
+
+    if META_HELP_RE.search(norm) and not has_document:
+        return {
+            'intent': 'greeting',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': None,
+        }
+
+    # Random / gibberish check (when not a newly uploaded document)
+    if not (has_document and not is_followup_on_active_doc) and is_gibberish_or_random(raw):
+        return {
+            'intent': 'clarify',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': _clarification_reply(agent_id, 'gibberish', has_document),
+        }
+
+    # Follow-up on an already-active document
+    if has_document and is_followup_on_active_doc:
+        if ACTION_INTENT_RE.search(norm):
+            return {
+                'intent': 'action',
+                'normalized_text': norm,
+                'corrections': norm_info['corrections'],
+                'clarification_message': None,
+            }
+        # Any clear question, lookup, or document field inquiry goes to Q&A
+        tokens = set(re.findall(r'[a-z]+', norm))
+        if (
+            raw.endswith('?')
+            or QUESTION_LEAD_RE.match(norm)
+            or QUESTION_ANYWHERE_RE.search(norm)
+            or bool(tokens & DOCUMENT_FIELD_TOKENS)
+            or len(tokens) >= 2
+        ):
+            return {
+                'intent': 'qa',
+                'normalized_text': norm,
+                'corrections': norm_info['corrections'],
+                'clarification_message': None,
+            }
+        return {
+            'intent': 'clarify',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': _clarification_reply(agent_id, 'ambiguous', True),
+        }
+
+    # Newly uploaded document + optional instruction
+    if has_document and not is_followup_on_active_doc:
+        if raw and not ACTION_INTENT_RE.search(norm) and (raw.endswith('?') or QUESTION_LEAD_RE.match(norm)):
+            return {
+                'intent': 'qa',
+                'normalized_text': norm,
+                'corrections': norm_info['corrections'],
+                'clarification_message': None,
+            }
+        return {
+            'intent': 'action',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': None,
+        }
+
+    # No document attached and no active document:
+    # Check if user is sending a vague/ambiguous short command or field query without a document
+    tokens = re.findall(r'[a-z]+', norm)
+    token_set = set(tokens)
+    has_doc_field_ref = bool(token_set & DOCUMENT_FIELD_TOKENS)
+    is_short_command = len(tokens) <= 5 and (
+        bool(ACTION_INTENT_RE.search(norm))
+        or has_doc_field_ref
+        or (len(tokens) <= 2 and not raw.endswith('?'))
+    )
+    if is_short_command:
+        return {
+            'intent': 'clarify',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': _clarification_reply(agent_id, 'missing_doc', False),
+        }
+
+    # Longer pasted content (> 5 words) or clear general question
+    if raw.endswith('?') or QUESTION_LEAD_RE.match(norm):
+        return {
+            'intent': 'qa',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': None,
+        }
+
+    return {
+        'intent': 'action',
+        'normalized_text': norm,
+        'corrections': norm_info['corrections'],
+        'clarification_message': None,
+    }

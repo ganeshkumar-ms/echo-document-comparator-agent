@@ -16,3 +16,8 @@ from .security_core import (
     enforce_payload_and_ip_guard,
     install_bedrock_guardrail_hook,
 )
+from .input_understanding import (
+    classify_user_intent,
+    normalize_input,
+    is_gibberish_or_random,
+)
