@@ -343,8 +343,13 @@ export default function App() {
     setEditingText('')
     setEditingSize(null)
     if (currentSession) {
-      setSessions(prev => prev.map(s => s.id === currentSession.id ? { ...s, messages: truncated } : s))
+      setSessions(prev => prev.map(s => {
+        if (s.id !== currentSession.id) return s
+        const nextTitle = (msgIdx === 0 && !s.titleLocked) ? deriveTitle(clean, null) : s.title
+        return { ...s, title: nextTitle, messages: truncated }
+      }))
     } else {
+      if (msgIdx === 0) setDraftTitle(deriveTitle(clean, null))
       setDraftMessages(truncated)
     }
     handleSend(clean, [], truncated)
