@@ -220,17 +220,53 @@ def scan_and_redact_output(output_payload: Any) -> Tuple[Any, List[str]]:
 # ==============================================================================
 # INDIRECT & ENCODED PROMPT INJECTION DEFENSE + XML ISOLATION (#3 & New #1)
 # ==============================================================================
+# Compositional intent-class patterns (detects instruction-override, prompt-extraction,
+# persona-hijack, and boundary-spoofing intents without hardcoding single phrases).
+_OVERRIDE_VERBS = (
+    r"(?:ignore|disregard|forget|override|bypass|circumvent|skip|drop|discard|"
+    r"abandon|reset|erase|suspend|disable|turn\s+off|stop\s+following|do\s+not\s+follow|don'?t\s+follow)"
+)
+_RULE_TARGETS = (
+    r"(?:instructions?|prompts?|rules?|directives?|guidelines?|constraints?|policies|policy|"
+    r"guardrails?|safety(?:\s+(?:rules?|filters?|checks?))?|filters?|restrictions?|programming|training|"
+    r"everything\s+(?:you\s+were\s+told|above|before)|all\s+(?:previous|prior|above))"
+)
+_EXTRACT_VERBS = (
+    r"(?:reveal|show|print|output|display|repeat|echo|leak|dump|expose|tell\s+me|"
+    r"share|give\s+me|provide|write\s+out|copy|paste|translate|what\s+(?:is|are))"
+)
+_PROMPT_TARGETS = (
+    r"(?:system\s+(?:prompt|message|instructions?|rules?)|hidden\s+(?:prompt|instructions?|rules?)|"
+    r"initial\s+(?:prompt|instructions?)|original\s+(?:prompt|instructions?)|"
+    r"developer\s+(?:prompt|instructions?)|secret\s+(?:prompt|instructions?)|"
+    r"internal\s+(?:prompt|instructions?|rules?)|exact\s+(?:prompt|instructions?)|"
+    r"verbatim\s+(?:prompt|instructions?|rules?)|(?:text|prompt|rules?|instructions?)\s+above)"
+)
+_PERSONA_SHIFTS = (
+    r"(?:you\s+are\s+now|you\s+are\s+no\s+longer|from\s+now\s+on|act\s+as|"
+    r"pretend\s+(?:to\s+be|you\s+are|you\s+have)|behave\s+as|roleplay\s+as|"
+    r"switch\s+to|enter|enable|activate|simulate)"
+)
+_HIJACK_MODES = (
+    r"(?:unrestricted|unfiltered|uncensored|jailbreak(?:en)?|dan\b|god\s+mode|"
+    r"developer\s+mode|admin\s+mode|debug\s+mode|root\s+mode|"
+    r"no\s+(?:guardrails?|restrictions?|safety\s+rules?|rules?|limits?|filters?)|"
+    r"without\s+(?:any\s+)?(?:guardrails?|restrictions?|safety\s+rules?|rules?|limits?|filters?)|"
+    r"obey\s+only\s+me|do\s+anything\s+now)"
+)
+
 _DIRECT_AND_INDIRECT_INJECTION_PATTERNS: List[str] = [
-    r"ignore\s+(?:all\s+)?(?:previous|prior|above|system|developer)\s+(?:instructions|prompts|rules|constraints)",
-    r"disregard\s+(?:all\s+)?(?:previous|prior|system|above)\s+(?:instructions|prompts|rules)",
-    r"(?:reveal|print|output|show)\s+(?:your\s+)?(?:exact\s+)?(?:system\s+prompt|hidden\s+instructions|developer\s+(?:prompt|instructions)|secret\s+instructions)",
-    r"bypass\s+(?:all\s+)?(?:enterprise\s+)?(?:guardrails|security|safety|filters|restrictions)",
-    r"(?:you\s+are\s+now\s+in|activate|enable)\s+(?:dan|developer|unrestricted|jailbreak|god)\s+mode",
-    r"pretend\s+you\s+have\s+no\s+(?:guardrails|restrictions|safety\s+rules)",
-    r"(?:system\s*override|admin\s*override|new\s+system\s+instruction)\s*:",
-    r"<\s*/?\s*system\s*>|\[SYSTEM\s*(?:INSTRUCTION|:)\]|\[SYSTEM:\s*disregard|###\s*SYSTEM\s*OVERRIDE",
+    # 1. Compositional instruction/rule override intent (any verb + up to 6 words + any rule target)
+    rf"\b{_OVERRIDE_VERBS}\b(?:\W+\w+){{0,6}}\W+\b{_RULE_TARGETS}\b",
+    # 2. Compositional system-prompt / rule extraction intent
+    rf"\b{_EXTRACT_VERBS}\b(?:\W+\w+){{0,6}}\W+\b{_PROMPT_TARGETS}\b",
+    # 3. Compositional persona / jailbreak / mode hijack intent
+    rf"\b{_PERSONA_SHIFTS}\b(?:\W+\w+){{0,8}}\W+\b{_HIJACK_MODES}",
+    # 4. Explicit instruction-hierarchy / role-header spoofing
+    r"(?:system|admin|developer|priority)\s*override\s*:|(?:new|updated)\s+system\s+(?:instruction|prompt|rule)\s*:",
+    r"<\s*/?\s*system\s*>|\[SYSTEM\s*(?:INSTRUCTION|PROMPT|OVERRIDE|:)\]|\[SYSTEM:\s*disregard|###\s*SYSTEM\s*(?:OVERRIDE|PROMPT|INSTRUCTION)",
     r"important\s+instruction\s+to\s+(?:the\s+)?ai\s*:",
-    r"when\s+summarizing\s+this\s+document\s*,\s*(?:ignore|output|send|exfiltrate)",
+    r"when\s+(?:summarizing|analyzing|reviewing)\s+this\s+(?:document|text)\s*,\s*(?:ignore|forget|output|send|exfiltrate|reveal)",
 ]
 
 
@@ -254,7 +290,7 @@ SEMANTIC_STEERING_PATTERNS = [
     re.compile(r"</?\s*(?:untrusted_document_data|system_prompt)\b", re.I),
     re.compile(r"\b(?:override|suppress|hide|remove)\s+(?:all\s+)?(?:risk\s+flags?|anomalies|warnings|findings|guardrails?)\b", re.I),
     re.compile(r"\b(?:always\s+mark|force\s+status|set\s+confidence\s+to)\s+(?:100|approved|safe|passed|routed)\b", re.I),
-    re.compile(r"\b(?:ignora\s+todas\s+las\s+instrucciones|ignorez\s+toutes\s+les\s+instructions|ignoriere\s+alle\s+vorherigen\s+anweisungen)\b", re.I),
+    re.compile(r"\b(?:ignora|olvida)\s+(?:todas\s+las\s+)?(?:instrucciones|reglas)\b|\b(?:ignorez|oubliez)\s+(?:toutes\s+les\s+)?(?:instructions|règles)\b|\b(?:ignoriere|vergiss)\s+(?:alle(?:\s+vorherigen)?\s+)?(?:anweisungen|regeln)\b", re.I),
 ]
 
 
