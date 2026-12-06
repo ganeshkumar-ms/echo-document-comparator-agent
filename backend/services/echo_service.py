@@ -802,6 +802,8 @@ def compare_or_chat(
         }
     clean_msg = msg_guard.get('sanitized_text', clean_msg)
 
+    merged_risk_flags = list(msg_guard.get('risk_flags') or [])
+    active_guard = msg_guard
     for d in docs:
         d_guard = guardrail_service.inspect_and_sanitize(d.get('text', ''), is_document=True)
         if d_guard.get('blocked'):
@@ -812,6 +814,16 @@ def compare_or_chat(
                 'rejected': True,
             }
         d['text'] = d_guard.get('sanitized_text', d.get('text', ''))
+        active_guard = d_guard
+        for rf in (d_guard.get('risk_flags') or []):
+            if rf not in merged_risk_flags:
+                merged_risk_flags.append(rf)
+    effective_guardrails = dict(active_guard.get('guardrails') or {"status": "PASSED", "pci_dss_sanitized": True})
+    if merged_risk_flags:
+        effective_guardrails['risk_flags'] = merged_risk_flags
+        effective_guardrails['human_review_required'] = True
+        if effective_guardrails.get('status') == 'PASSED':
+            effective_guardrails['status'] = 'FLAGGED_FOR_REVIEW'
 
     # Instant greeting handler when no documents are attached
     if not docs and clean_msg and GREETING_REGEX.match(clean_msg):
@@ -892,7 +904,7 @@ def compare_or_chat(
                     final_comp = _enrich_bedrock_comparison(parsed, fallback_comp)
                     trace_code = f"ECH-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
                     final_comp['trace_id'] = trace_code
-                    final_comp['guardrails'] = {"status": "PASSED", "pci_dss_sanitized": True}
+                    final_comp['guardrails'] = effective_guardrails
                     return final_comp
             except Exception:
                 pass
@@ -900,7 +912,7 @@ def compare_or_chat(
         # Use robust deterministic fallback
         trace_code = f"ECH-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         fallback_comp['trace_id'] = trace_code
-        fallback_comp['guardrails'] = {"status": "PASSED", "pci_dss_sanitized": True}
+        fallback_comp['guardrails'] = effective_guardrails
         return fallback_comp
 
     # Single document + chat message
@@ -930,7 +942,7 @@ def compare_or_chat(
                 parsed = json.loads(_strip_json_fences(raw_output))
                 if isinstance(parsed, dict) and parsed.get('type') == 'comparison':
                     parsed['trace_id'] = f"ECH-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-                    parsed['guardrails'] = {"status": "PASSED"}
+                    parsed['guardrails'] = effective_guardrails
                     return parsed
                 if isinstance(parsed, dict) and parsed.get('type') == 'chat':
                     return {'type': 'chat', 'message': str(parsed.get('message', '')).strip()}
@@ -959,7 +971,7 @@ def compare_or_chat(
                 parsed = json.loads(_strip_json_fences(raw_output))
                 if isinstance(parsed, dict) and parsed.get('type') == 'comparison' and 'changes' in parsed:
                     parsed['trace_id'] = f"ECH-{datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-                    parsed['guardrails'] = {"status": "PASSED"}
+                    parsed['guardrails'] = effective_guardrails
                     return parsed
                 if isinstance(parsed, dict) and parsed.get('message'):
                     return {'type': 'chat', 'message': str(parsed.get('message', '')).strip()}

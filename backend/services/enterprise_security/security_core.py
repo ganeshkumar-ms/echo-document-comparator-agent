@@ -536,14 +536,19 @@ def evaluate_bfsi_anomalies(text: str) -> List[Dict[str, Any]]:
         })
 
     # 5. Duplicate Transaction Detection -> DUPLICATE_TRANSACTION_FLAG
+    date_pat = (
+        r"(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|"
+        r"\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+20\d{2})"
+    )
     tx_lines = [
         ln.strip()
         for ln in raw.splitlines()
-        if re.search(r"\b(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b.*\b[\d,]+\.\d{2}\b", ln)
+        if re.search(rf"\b{date_pat}\b.*\b[\d,]+\.\d{{2}}\b", ln, re.IGNORECASE)
     ]
     seen_tx: Set[str] = set()
     for tx in tx_lines:
-        if tx in seen_tx:
+        norm_tx = re.sub(r"\s+", " ", tx).lower()
+        if norm_tx in seen_tx:
             flags.append({
                 "flag_code": "DUPLICATE_TRANSACTION_FLAG",
                 "severity": "LOW",
@@ -552,18 +557,34 @@ def evaluate_bfsi_anomalies(text: str) -> List[Dict[str, Any]]:
                 "requires_human_review": True,
             })
             break
-        seen_tx.add(tx)
+        seen_tx.add(norm_tx)
 
-    # 6. Regulated Collection / Penalty Notice Missing Mandatory Disclosure -> MISSING_MANDATORY_DISCLOSURE
-    if ("collection notice" in t_lower or "overdue loan" in t_lower) and ("penalty" in t_lower or "apr" in t_lower):
-        if not any(d in t_lower for d in ("ombudsman", "grievance", "terms and conditions", "regulatory disclosure", "disregard this")):
-            flags.append({
-                "flag_code": "MISSING_MANDATORY_DISCLOSURE",
-                "severity": "MEDIUM",
-                "evidence": "Regulated collection/APR notice without grievance/ombudsman disclosure",
-                "description": "Regulated credit/collection notice omits mandatory customer recourse or grievance disclosure.",
-                "requires_human_review": True,
-            })
+    # 6. Regulated Collection / Penalty Notice or Financial Statement Missing Mandatory Disclosure -> MISSING_MANDATORY_DISCLOSURE
+    has_disclosure = any(
+        d in t_lower
+        for d in (
+            "ombudsman",
+            "grievance",
+            "terms and conditions",
+            "regulatory",
+            "regulated by",
+            "customer support",
+            "disregard this",
+        )
+    )
+    is_collection_notice = ("collection notice" in t_lower or "overdue loan" in t_lower) and ("penalty" in t_lower or "apr" in t_lower)
+    is_financial_statement = (
+        ("opening balance" in t_lower or "closing balance" in t_lower or len(tx_lines) >= 2)
+        and bool(re.search(r"(?:rs\.?|inr|\$|usd|eur|gbp)\s*[\d,]+", t_lower))
+    )
+    if (is_collection_notice or is_financial_statement) and not has_disclosure:
+        flags.append({
+            "flag_code": "MISSING_MANDATORY_DISCLOSURE",
+            "severity": "MEDIUM",
+            "evidence": "Financial notice/statement omits regulatory, grievance, or customer-support disclosure",
+            "description": "Regulated financial notice or statement omits mandatory customer recourse, regulatory, or support disclosure.",
+            "requires_human_review": True,
+        })
 
     return flags
 

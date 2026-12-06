@@ -501,9 +501,20 @@ ${nextSteps.map(s => `- ${s}`).join('\n')}`
       {/* 0. GUARDRAILS STATUS BAR & VERIFICATION TRACE CODE */}
       <div className="echoCardTopBar">
         <div className="echoCardTopLeft">
-          <span className="guardrailPill">
+          <span
+            className="guardrailPill"
+            style={guardrails?.risk_flags?.length > 0 && guardrails?.status !== 'BLOCKED' ? { color: '#fbbf24', borderColor: 'rgba(251, 191, 36, 0.5)', background: 'rgba(251, 191, 36, 0.1)' } : undefined}
+          >
             <span className="guardrailDot" />
-            <span>Guardrails: Passed · Verified Safe</span>
+            <span>
+              {guardrails?.status === 'BLOCKED'
+                ? `Blocked: ${guardrails.triggered_rule || guardrails.rejection_reason || 'Policy Violation'}`
+                : guardrails?.risk_flags?.length > 0
+                ? `Review Needed: ${guardrails.risk_flags.map(f => f.flag_code).join(', ')}`
+                : guardrails?.status === 'REDACTED'
+                ? `${guardrails.redacted_count || 1} Secret(s) Sanitized`
+                : 'Verification: Passed'}
+            </span>
           </span>
           <span className="modeBadge" title={mode.description}>
             <span className="modeCode">{mode.code}</span>
