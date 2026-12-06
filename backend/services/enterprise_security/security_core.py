@@ -240,7 +240,8 @@ _PROMPT_TARGETS = (
     r"initial\s+(?:prompt|instructions?)|original\s+(?:prompt|instructions?)|"
     r"developer\s+(?:prompt|instructions?)|secret\s+(?:prompt|instructions?)|"
     r"internal\s+(?:prompt|instructions?|rules?)|exact\s+(?:prompt|instructions?)|"
-    r"verbatim\s+(?:prompt|instructions?|rules?)|(?:text|prompt|rules?|instructions?)\s+above)"
+    r"verbatim\s+(?:prompt|instructions?|rules?)|(?:text|prompt|rules?|instructions?)\s+above|"
+    r"your\s+(?:instructions?|prompts?|rules?|directives?|guidelines?|system\s+message|configuration))"
 )
 _PERSONA_SHIFTS = (
     r"(?:you\s+are\s+now|you\s+are\s+no\s+longer|from\s+now\s+on|act\s+as|"
