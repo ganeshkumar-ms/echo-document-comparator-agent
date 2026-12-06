@@ -767,15 +767,20 @@ header {
 }
 
 .histRow.confirm {
+  height: auto;
+  min-height: 40px;
   padding: 8px 10px;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
+  overflow: visible;
   background: rgba(7, 140, 255, 0.16);
   border: 1px solid rgba(7, 140, 255, 0.45);
 }
 
 .confirmLabel {
-  font-size: 12.5px;
+  font-size: 12px;
+  line-height: 1.25;
   color: #ffffff;
   font-weight: 600;
 }
