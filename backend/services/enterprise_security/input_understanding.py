@@ -320,27 +320,80 @@ def is_gibberish_or_random(text: str) -> bool:
     return False
 
 
-def _clarification_reply(agent_id: str, reason: str, has_document: bool) -> str:
+def build_anti_repeat_note(conversation_history: list | None) -> str:
+    """Return a concise prompt instruction telling the model not to repeat its previous reply verbatim."""
+    for msg in reversed(conversation_history or []):
+        if isinstance(msg, dict) and msg.get('role') in ('ai', 'assistant'):
+            txt = msg.get('content', '')
+            if isinstance(txt, dict):
+                txt = txt.get('message') or txt.get('summary') or txt.get('what_this_is_about') or ''
+            txt = str(txt or '').strip()
+            if txt and not txt.startswith('<!doctype') and '<html' not in txt.lower():
+                return (
+                    f"\n\n[FOLLOW-UP CONTEXT — Do NOT repeat your previous reply verbatim: "
+                    f"\"{txt[:300]}\". Address the user's latest message directly with fresh phrasing.]"
+                )
+    return ''
+
+
+def _clarification_reply(
+    agent_id: str,
+    reason: str,
+    has_document: bool,
+    conversation_history: list | None = None,
+) -> str:
     meta = AGENT_DESCRIPTIONS.get(agent_id.lower(), AGENT_DESCRIPTIONS['claria'])
     if has_document:
         if reason == 'gibberish':
-            return (
-                "I didn't quite understand that input. Could you clarify what you'd like me to do with this document? "
-                "You can ask a specific question (for example, about a balance, date, or masked field) "
-                "or request a change (for example, 'make it more empathetic')."
-            )
-        return (
-            "Could you clarify what you'd like me to check or change in this document? "
-            "Ask a specific question or tell me how you'd like it updated."
-        )
-    if reason == 'gibberish':
-        return (
-            f"I didn't quite catch that—could you clarify what you'd like {meta['name']} to help with? "
-            f"You can {meta['example']}."
-        )
-    return (
-        f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
-    )
+            pool = [
+                (
+                    "I didn't quite understand that input. Could you clarify what you'd like me to do with this document? "
+                    "You can ask a specific question (for example, about a balance, date, or masked field) "
+                    "or request a change (for example, 'make it more empathetic')."
+                ),
+                (
+                    "I'm not sure what you'd like to check or update in this document. "
+                    "Please type a clear question or tell me the specific change you want."
+                ),
+            ]
+        else:
+            pool = [
+                (
+                    "Could you clarify what you'd like me to check or change in this document? "
+                    "Ask a specific question or tell me how you'd like it updated."
+                ),
+                (
+                    "Please share a bit more detail on what you'd like from this document—a specific question or an edit instruction."
+                ),
+            ]
+    elif reason == 'gibberish':
+        pool = [
+            (
+                f"I didn't quite catch that—could you clarify what you'd like {meta['name']} to help with? "
+                f"You can {meta['example']}."
+            ),
+            (
+                f"That message looks unclear. To get started with {meta['name']}, please {meta['example']}."
+            ),
+        ]
+    else:
+        pool = [
+            f"I'd be happy to help {meta['action']}. Could you {meta['example']}?",
+            f"To proceed with {meta['name']}, please {meta['example']}.",
+        ]
+
+    last_ai = ''
+    for msg in reversed(conversation_history or []):
+        if isinstance(msg, dict) and msg.get('role') in ('ai', 'assistant'):
+            c = msg.get('content', '')
+            if isinstance(c, dict):
+                c = c.get('message') or ''
+            last_ai = str(c or '').strip()
+            break
+    for candidate in pool:
+        if candidate != last_ai:
+            return candidate
+    return pool[-1]
 
 
 def classify_user_intent(
@@ -348,6 +401,7 @@ def classify_user_intent(
     agent_id: str = 'claria',
     has_document: bool = False,
     is_followup_on_active_doc: bool = False,
+    conversation_history: list | None = None,
 ) -> dict[str, Any]:
     """Classify user input into greeting | qa | action | clarify, with misspelling tolerance."""
     raw = (text or '').strip()
@@ -359,7 +413,7 @@ def classify_user_intent(
             'intent': 'clarify',
             'normalized_text': norm,
             'corrections': norm_info['corrections'],
-            'clarification_message': _clarification_reply(agent_id, 'empty', has_document),
+            'clarification_message': _clarification_reply(agent_id, 'empty', has_document, conversation_history),
         }
 
     if GREETING_RE.match(norm):
@@ -384,7 +438,7 @@ def classify_user_intent(
             'intent': 'clarify',
             'normalized_text': norm,
             'corrections': norm_info['corrections'],
-            'clarification_message': _clarification_reply(agent_id, 'gibberish', has_document),
+            'clarification_message': _clarification_reply(agent_id, 'gibberish', has_document, conversation_history),
         }
 
     # Follow-up on an already-active document
@@ -415,7 +469,7 @@ def classify_user_intent(
             'intent': 'clarify',
             'normalized_text': norm,
             'corrections': norm_info['corrections'],
-            'clarification_message': _clarification_reply(agent_id, 'ambiguous', True),
+            'clarification_message': _clarification_reply(agent_id, 'ambiguous', True, conversation_history),
         }
 
     # Newly uploaded document + optional instruction
@@ -449,7 +503,7 @@ def classify_user_intent(
             'intent': 'clarify',
             'normalized_text': norm,
             'corrections': norm_info['corrections'],
-            'clarification_message': _clarification_reply(agent_id, 'missing_doc', False),
+            'clarification_message': _clarification_reply(agent_id, 'missing_doc', False, conversation_history),
         }
 
     # Longer pasted content (> 5 words) or clear general question

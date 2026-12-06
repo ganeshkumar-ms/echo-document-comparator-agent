@@ -818,13 +818,14 @@ def compare_or_chat(
         return {'type': 'chat', 'message': _pick_non_repeating_greeting(safe_history)}
 
     if not docs and clean_msg:
-        from .enterprise_security import classify_user_intent
+        from .enterprise_security import classify_user_intent, build_anti_repeat_note
         has_hist_doc = any(len(str(m.get('content', ''))) > 120 for m in (safe_history or []))
         intent_res = classify_user_intent(
             clean_msg,
             agent_id='echo',
             has_document=has_hist_doc,
             is_followup_on_active_doc=has_hist_doc,
+            conversation_history=safe_history,
         )
         if intent_res['intent'] == 'clarify':
             return {
@@ -834,6 +835,9 @@ def compare_or_chat(
             }
         if intent_res.get('corrections'):
             clean_msg = f"{clean_msg}\n(Interpreted request: {intent_res['normalized_text']})"
+        anti_repeat = build_anti_repeat_note(safe_history)
+        if anti_repeat:
+            clean_msg = f"{clean_msg}{anti_repeat}"
 
     # If only 1 document is attached and no comparison instruction
     if len(docs) == 1 and not clean_msg:
