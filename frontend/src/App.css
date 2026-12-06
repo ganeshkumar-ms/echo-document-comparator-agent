@@ -5832,21 +5832,37 @@ html, body {
   color: #6ee7b7;
 }
 
-.userInlineTextarea {
-  display: block;
-  width: 100% !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  color: inherit !important;
+.userInlineWrap {
+  display: inline-grid;
+  position: relative;
+  max-width: 100%;
+}
+.userInlineMirror,
+.userInlineWrap > .userInlineTextarea {
+  grid-area: 1 / 1;
   font: inherit !important;
   line-height: inherit !important;
   letter-spacing: inherit !important;
-  resize: none !important;
-  overflow-y: auto !important;
-  outline: none !important;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 0 !important;
+  margin: 0 !important;
   box-sizing: border-box !important;
+}
+.userInlineMirror {
+  visibility: hidden;
+  pointer-events: none;
+}
+.userInlineTextarea {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  color: inherit !important;
+  resize: none !important;
+  overflow: hidden !important;
+  outline: none !important;
 }
 .userInlineTextarea::-webkit-resizer {
   display: none !important;
