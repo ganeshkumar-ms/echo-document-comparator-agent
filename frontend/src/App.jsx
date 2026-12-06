@@ -431,8 +431,14 @@ export default function App() {
   }
 
   async function handleSend(rawText, filesToSend) {
-    const text = String(rawText || '').trim()
-    const files = Array.isArray(filesToSend) ? filesToSend : attachedFiles
+    let text = String(rawText || '').trim()
+    let files = Array.isArray(filesToSend) ? filesToSend : attachedFiles
+    if (/^(?:retry|try\s+again|resend|re-?run)[\s!.,?]*$/i.test(text) && files.length === 0 && window.__lastAgentSubmit) {
+      text = window.__lastAgentSubmit.text || text
+      files = window.__lastAgentSubmit.files || []
+    } else if (text || files.length > 0) {
+      window.__lastAgentSubmit = { text, files }
+    }
     if (!text && files.length === 0) return
     if (isLoading) return
 
