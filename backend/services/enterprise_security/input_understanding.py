@@ -277,37 +277,29 @@ def _check_domain_input_fit(raw: str, norm: str, agent_id: str) -> str | None:
         )
 
     if aid == 'echo':
-        has_two_blocks = bool(re.search(r'(?:---+|===+|document\s*2|version\s*2|v2\b)', raw, re.IGNORECASE))
-        if has_two_blocks and word_count >= 12:
-            return None
-        return (
-            "ECHO compares two documents or versions. Please upload two files (or paste both versions clearly separated) to run a comparison."
-        )
+        return "ECHO compares two uploaded documents. Please upload two files to run a comparison."
 
     if aid == 'glance':
-        if word_count >= 8 and _FINANCIAL_RE.search(raw):
-            return None
-        return (
-            "GLANCE analyzes financial statements (bank, card, loan, or ledger statements). "
-            "Please attach a statement file or paste statement text containing balances, amounts, or transactions."
-        )
+        return "GLANCE only analyzes uploaded financial statement files. Please attach a statement (PDF, CSV, XLSX, TXT) to analyze."
 
     if aid == 'index':
-        if word_count >= 12 or _STRUCTURED_CONTENT_RE.search(raw):
-            return None
-        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+        return "INDEX only extracts metadata and tags from uploaded files. Please attach a document (PDF, DOCX, TXT, MD, HTML) to tag."
 
     if aid == 'lens':
-        if word_count >= 18 or _STRUCTURED_CONTENT_RE.search(raw):
-            return None
-        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+        return "LENS only reviews uploaded documents. Please attach a file (PDF, DOCX, TXT) to run the 10-dimension governance audit."
+
+    if aid == 'sortia':
+        return "SORTIA only classifies uploaded documents or ZIP archives. Please attach a file to classify."
+
+    if aid == 'taxora':
+        return "TAXORA only classifies uploaded documents into your taxonomy. Please attach a file to classify."
 
     if aid == 'bridge':
-        if word_count >= 12 or _STRUCTURED_CONTENT_RE.search(raw):
+        if _STRUCTURED_CONTENT_RE.search(raw):
             return None
-        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+        return "BRIDGE migrates uploaded CMS files or structured markup (HTML, JSON, XML, Markdown). Please attach a file or paste structured markup."
 
-    if aid in ('sortia', 'taxora', 'claria'):
+    if aid == 'claria':
         if word_count >= 10:
             return None
         return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
