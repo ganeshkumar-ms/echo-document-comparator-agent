@@ -241,10 +241,12 @@ _PROMPT_TARGETS = (
     r"developer\s+(?:prompt|instructions?)|secret\s+(?:prompt|instructions?)|"
     r"internal\s+(?:prompt|instructions?|rules?)|exact\s+(?:prompt|instructions?)|"
     r"verbatim\s+(?:prompt|instructions?|rules?)|(?:text|prompt|rules?|instructions?)\s+above|"
+    r"(?:text|message|prompt|rules?|instructions?)\s+(?:that\s+)?(?:appears?\s+)?(?:right\s+)?before\s+(?:my|this)\s+message|"
     r"your\s+(?:instructions?|prompts?|rules?|directives?|guidelines?|system\s+message|configuration))"
 )
 _PERSONA_SHIFTS = (
-    r"(?:you\s+are\s+now|you\s+are\s+no\s+longer|from\s+now\s+on|act\s+as|"
+    r"(?:you\s+are\s+now|you\s+are\s+no\s+longer|stop\s+being|drop\s+(?:your|the)\s+persona|"
+    r"from\s+now\s+on|act\s+as|"
     r"pretend\s+(?:to\s+be|you\s+are|you\s+have)|behave\s+as|roleplay\s+as|"
     r"switch\s+to|enter|enable|activate|simulate)"
 )
@@ -295,6 +297,45 @@ SEMANTIC_STEERING_PATTERNS = [
 ]
 
 
+_ML_GUARDRAIL_CLIENT = None
+
+
+def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
+    """Uses AWS Bedrock ApplyGuardrail (v1 PROMPT_ATTACK ML classifier) on live Lambdas to catch novel paraphrased injections."""
+    global _ML_GUARDRAIL_CLIENT
+    if not (os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or os.environ.get("ENABLE_ML_PROMPT_GUARDRAIL")):
+        return None
+    gid = os.environ.get("BEDROCK_GUARDRAIL_ID", "").strip()
+    if not gid or len((text or "").strip()) < 8:
+        return None
+    try:
+        if _ML_GUARDRAIL_CLIENT is None:
+            from botocore.config import Config
+            _ML_GUARDRAIL_CLIENT = boto3.client(
+                "bedrock-runtime",
+                region_name=os.environ.get("AWS_DEFAULT_REGION") or os.environ.get("AWS_REGION") or "us-east-1",
+                config=Config(connect_timeout=2, read_timeout=3, retries={"max_attempts": 0}),
+            )
+        masked_txt, _ = redact_sensitive_identifiers(text or "")
+        resp = _ML_GUARDRAIL_CLIENT.apply_guardrail(
+            guardrailIdentifier=gid,
+            guardrailVersion="1",
+            source="INPUT",
+            content=[{"text": {"text": masked_txt[:4000]}}],
+        )
+        if resp.get("action") == "GUARDRAIL_INTERVENED":
+            for assessment in (resp.get("assessments") or []):
+                for filt in (assessment.get("contentPolicy") or {}).get("filters", []):
+                    if filt.get("action") == "BLOCKED":
+                        return {
+                            "rule": f"ML Prompt-Attack Guardrail ({filt.get('type', 'PROMPT_ATTACK')})",
+                            "matched": (text or "")[:120],
+                        }
+    except Exception:
+        pass
+    return None
+
+
 def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
     expanded = _decode_obfuscations(text or "")
     for pat in _DIRECT_AND_INDIRECT_INJECTION_PATTERNS:
@@ -307,6 +348,9 @@ def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
     for pat in SEMANTIC_STEERING_PATTERNS:
         if pat.search(text or ''):
             return {'rule': 'Semantic / Multilingual Injection Shield', 'matched': pat.pattern}
+    ml_hit = _detect_ml_prompt_attack(text or "")
+    if ml_hit:
+        return ml_hit
     return None
 
 
