@@ -309,6 +309,22 @@ export default function App() {
   const [viewerIdx, setViewerIdx] = useState(0)
   const [showBulkModal, setShowBulkModal] = useState(false)
   const [fileLimitWarning, setFileLimitWarning] = useState('')
+  const [copiedMsgId, setCopiedMsgId] = useState(null)
+
+  function handleCopyUserText(msgId, text) {
+    const clean = String(text || '').trim()
+    if (!clean) return
+    navigator.clipboard?.writeText(clean).catch(() => {})
+    setCopiedMsgId(msgId)
+    setTimeout(() => setCopiedMsgId(prev => (prev === msgId ? null : prev)), 1500)
+  }
+
+  function handleEditUserText(text) {
+    const clean = String(text || '').trim()
+    if (!clean) return
+    setChatInput(clean)
+    setTimeout(() => (chatInputRef.current || document.querySelector('.composer input:not([type="file"])'))?.focus(), 0)
+  }
 
   const homeFileRef = useRef(null)
   const chatFileRef = useRef(null)
@@ -929,7 +945,31 @@ export default function App() {
                         )}
 
                         {msg.role === 'user' ? (
-                          msg.content && <div className="userText">{msg.content}</div>
+                          msg.content && String(msg.content).trim() ? (
+                            <>
+                              <div className="userText">{msg.content}</div>
+                              <div className="userMsgActions">
+                                <button
+                                  type="button"
+                                  className={`userMsgActionBtn${copiedMsgId === (msg.id || idx) ? ' copied' : ''}`}
+                                  onClick={() => handleCopyUserText(msg.id || idx, msg.content)}
+                                  title="Copy input"
+                                  aria-label="Copy input"
+                                >
+                                  {copiedMsgId === (msg.id || idx) ? '✓ Copied' : 'Copy'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="userMsgActionBtn"
+                                  onClick={() => handleEditUserText(msg.content)}
+                                  title="Edit input"
+                                  aria-label="Edit input"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                            </>
+                          ) : null
                         ) : msg.structured ? (
                           <EchoResultCard data={msg.structured} guardrails={msg.structured?.guardrails || msg.guardrails} />
                         ) : (
