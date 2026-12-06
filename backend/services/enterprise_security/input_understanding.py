@@ -259,6 +259,27 @@ _STRUCTURED_CONTENT_RE = re.compile(
 )
 
 
+CONVERSATIONAL_CHAT_RE = re.compile(
+    r'^(?:i\s+am|i\'m|im|we\s+are|thank|thanks|please\s+help|nice\s+to|good\s+|'
+    r'can\s+you|could\s+you|would\s+you|will\s+you|tell\s+me|explain|help\s+me|'
+    r'sorry|got\s+it|sounds\s+good|great|awesome|cool|understood|okay|ok\b)',
+    re.IGNORECASE,
+)
+
+
+def _is_conversational_chat(raw: str, norm: str) -> bool:
+    tokens = re.findall(r'[a-z]+', norm)
+    if not tokens:
+        return False
+    if raw.endswith('?') or QUESTION_LEAD_RE.match(norm):
+        return True
+    if len(tokens) >= 2 and QUESTION_ANYWHERE_RE.search(norm):
+        return True
+    if len(tokens) <= 15 and CONVERSATIONAL_CHAT_RE.match(norm):
+        return True
+    return False
+
+
 def _check_domain_input_fit(raw: str, norm: str, agent_id: str) -> str | None:
     """Validate that non-file text matches the agent's domain; return a clarification message if not."""
     aid = (agent_id or 'claria').lower()
@@ -560,9 +581,8 @@ def classify_user_intent(
         }
 
     # No document attached and no active document:
-    # Normal conversational questions (e.g. "what is the cvv", "how does this work") should be answered naturally via QA
-    tokens = re.findall(r'[a-z]+', norm)
-    if raw.endswith('?') or QUESTION_LEAD_RE.match(norm) or (len(tokens) >= 2 and QUESTION_ANYWHERE_RE.search(norm)):
+    # Normal conversational questions & small talk should be answered naturally via QA/chat
+    if _is_conversational_chat(raw, norm):
         return {
             'intent': 'qa',
             'normalized_text': norm,
