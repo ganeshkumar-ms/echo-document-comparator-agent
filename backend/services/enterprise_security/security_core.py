@@ -310,6 +310,7 @@ def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
         return None
     try:
         if _ML_GUARDRAIL_CLIENT is None:
+            import boto3
             from botocore.config import Config
             _ML_GUARDRAIL_CLIENT = boto3.client(
                 "bedrock-runtime",
@@ -331,8 +332,8 @@ def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
                             "rule": f"ML Prompt-Attack Guardrail ({filt.get('type', 'PROMPT_ATTACK')})",
                             "matched": (text or "")[:120],
                         }
-    except Exception:
-        pass
+    except Exception as _ml_err:
+        print(f"[ML Guardrail] skipped: {_ml_err}")
     return None
 
 
