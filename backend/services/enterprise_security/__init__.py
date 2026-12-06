@@ -21,4 +21,5 @@ from .input_understanding import (
     normalize_input,
     is_gibberish_or_random,
     build_anti_repeat_note,
+    build_domain_scope_instruction,
 )

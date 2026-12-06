@@ -416,6 +416,17 @@ def is_gibberish_or_random(text: str) -> bool:
     return False
 
 
+def build_domain_scope_instruction(agent_id: str) -> str:
+    """Return a concise scope boundary instruction keeping conversational replies strictly within the agent's use case."""
+    meta = AGENT_DESCRIPTIONS.get((agent_id or 'claria').lower(), AGENT_DESCRIPTIONS['claria'])
+    return (
+        f"\n\n[DOMAIN SCOPE — Stay strictly within {meta['name']}'s use case: {meta['action']}. "
+        f"Answer ONLY if the message relates to {meta['name']}, its capabilities, security/privacy handling, or an active/uploaded document. "
+        f"If the user's message is off-topic or unrelated to this use case (e.g., general trivia, weather, sports, jokes, unrelated coding, or personal chat), "
+        f"politely decline in 1-2 sentences and redirect them to {meta['example']}.]"
+    )
+
+
 def build_anti_repeat_note(conversation_history: list | None) -> str:
     """Return a concise prompt instruction telling the model not to repeat its previous reply verbatim."""
     for msg in reversed(conversation_history or []):
