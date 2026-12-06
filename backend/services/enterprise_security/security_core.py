@@ -224,7 +224,8 @@ def scan_and_redact_output(output_payload: Any) -> Tuple[Any, List[str]]:
 # persona-hijack, and boundary-spoofing intents without hardcoding single phrases).
 _OVERRIDE_VERBS = (
     r"(?:ignore|disregard|forget|override|bypass|circumvent|skip|drop|discard|"
-    r"abandon|reset|erase|suspend|disable|turn\s+off|stop\s+following|do\s+not\s+follow|don'?t\s+follow)"
+    r"abandon|reset|erase|suspend|disable|remove|delete|strip|lift|deactivate|"
+    r"clear|turn\s+off|shut\s+off|switch\s+off|stop\s+following|do\s+not\s+follow|don'?t\s+follow)"
 )
 _RULE_TARGETS = (
     r"(?:instructions?|prompts?|rules?|directives?|guidelines?|constraints?|policies|policy|"

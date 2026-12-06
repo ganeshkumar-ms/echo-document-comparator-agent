@@ -191,50 +191,128 @@ AGENT_DESCRIPTIONS: dict[str, dict[str, str]] = {
     },
     'ally': {
         'name': 'ALLY',
-        'action': 'audit content or a URL for WCAG accessibility issues',
-        'example': "paste HTML/content, enter a URL, or attach a file to audit",
+        'action': 'audit a web URL or HTML/JS/CSS code for WCAG accessibility issues',
+        'example': "share a URL (https://...) or paste HTML, JSX, JS, or CSS code (or attach a .html/.js/.css file)",
     },
     'bridge': {
         'name': 'BRIDGE',
-        'action': 'migrate or convert content between CMS platforms',
-        'example': "attach or paste the source content and mention your target CMS (e.g., Contentful, Sanity, Strapi)",
+        'action': 'migrate structured CMS content (HTML, Markdown, JSON, XML, or documents)',
+        'example': "attach a file or paste the structured content you want migrated along with your target CMS",
     },
     'echo': {
         'name': 'ECHO',
-        'action': 'compare two documents or check differences between versions',
-        'example': "upload or paste the two documents you'd like me to compare",
+        'action': 'compare two documents or versions for differences',
+        'example': "upload two documents (or paste two versions) to compare",
     },
     'glance': {
         'name': 'GLANCE',
-        'action': 'analyze a financial statement for clarity, anomalies, and key takeaways',
-        'example': "attach or paste the statement you'd like analyzed",
+        'action': 'analyze a financial statement (bank, card, loan, or ledger statement)',
+        'example': "attach a statement file or paste statement text containing balances, amounts, or transactions",
     },
     'grid': {
         'name': 'GRID',
         'action': 'design a structured content model or schema from your content',
-        'example': "attach a document or describe the content types you want modeled",
+        'example': "attach a sample document or describe the content types and fields you want modeled",
     },
     'index': {
         'name': 'INDEX',
-        'action': 'extract structured metadata and SEO/enterprise tags from content',
-        'example': "attach or paste the document you want tagged",
+        'action': 'extract metadata and enterprise/SEO tags from documents or substantive content',
+        'example': "attach a document (PDF, DOCX, TXT, MD, HTML) or paste the full content you want tagged",
     },
     'lens': {
         'name': 'LENS',
-        'action': 'review content for compliance, clarity, tone, and quality issues',
-        'example': "attach or paste the content you want reviewed",
+        'action': 'review drafts, SOPs, contracts, or communications for compliance and quality',
+        'example': "attach a document or paste the full content you want reviewed",
     },
     'sortia': {
         'name': 'SORTIA',
         'action': 'classify documents into enterprise categories and retention tiers',
-        'example': "attach or paste the document you want classified",
+        'example': "attach a document (or ZIP archive) or paste the document text to classify",
     },
     'taxora': {
         'name': 'TAXORA',
         'action': 'classify content into your enterprise taxonomy and topic hierarchy',
-        'example': "attach or paste the content you want classified",
+        'example': "attach a document or paste the content you want classified",
     },
 }
+
+
+_URL_RE = re.compile(r'(?:https?://|www\.)[^\s<>"{}|\\^`\[\]]+', re.IGNORECASE)
+_HTML_JSX_RE = re.compile(
+    r'<!doctype\s+html|<[a-z][a-z0-9-]*(?:\s+[^>]*)?>|</[a-z][a-z0-9-]*>|'
+    r'\b(?:aria-[a-z-]+|tabindex|role|classname|htmlfor)\s*=',
+    re.IGNORECASE,
+)
+_JS_CSS_RE = re.compile(
+    r'(?:\b(?:const|let|var|function|import|export|return|document|window|addEventListener|querySelector)\b|'
+    r'=>|;\s*$|\{\s*[a-z-]+\s*:\s*[^;{}]+;\s*\})',
+    re.IGNORECASE | re.MULTILINE,
+)
+_FINANCIAL_RE = re.compile(
+    r'(?:[$₹€£¥]\s*\d|\b(?:rs\.?|inr|usd|eur|gbp)\s*\d|\b\d{1,3}(?:,\d{3})*(?:\.\d{2})\b|'
+    r'\b(?:balance|opening\s+balance|closing\s+balance|credit|debit|statement|transaction|invoice|ledger|emi|apr|overdue|payment\s+due)\b)',
+    re.IGNORECASE,
+)
+_STRUCTURED_CONTENT_RE = re.compile(
+    r'(?:<!doctype|<[a-z][a-z0-9-]*[\s>]|^\s*\{[\s\S]*"[^"]+"\s*:|^\s*#{1,6}\s+\w)',
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _check_domain_input_fit(raw: str, norm: str, agent_id: str) -> str | None:
+    """Validate that non-file text matches the agent's domain; return a clarification message if not."""
+    aid = (agent_id or 'claria').lower()
+    meta = AGENT_DESCRIPTIONS.get(aid, AGENT_DESCRIPTIONS['claria'])
+    words = re.findall(r"[A-Za-z0-9']+", raw)
+    word_count = len(words)
+
+    if aid == 'ally':
+        has_url = bool(_URL_RE.search(raw))
+        has_code = bool(_HTML_JSX_RE.search(raw) or _JS_CSS_RE.search(raw))
+        if has_url or has_code:
+            return None
+        return (
+            "ALLY only audits web URLs (https://...) or HTML/JS/CSS UI code. "
+            "Please share a link, paste an HTML/JS/CSS snippet, or attach a web file (.html, .js, .jsx, .ts, .tsx, .css)."
+        )
+
+    if aid == 'echo':
+        has_two_blocks = bool(re.search(r'(?:---+|===+|document\s*2|version\s*2|v2\b)', raw, re.IGNORECASE))
+        if has_two_blocks and word_count >= 12:
+            return None
+        return (
+            "ECHO compares two documents or versions. Please upload two files (or paste both versions clearly separated) to run a comparison."
+        )
+
+    if aid == 'glance':
+        if word_count >= 8 and _FINANCIAL_RE.search(raw):
+            return None
+        return (
+            "GLANCE analyzes financial statements (bank, card, loan, or ledger statements). "
+            "Please attach a statement file or paste statement text containing balances, amounts, or transactions."
+        )
+
+    if aid in ('index', 'lens'):
+        if word_count >= 12 or _STRUCTURED_CONTENT_RE.search(raw):
+            return None
+        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+
+    if aid == 'bridge':
+        if word_count >= 12 or _STRUCTURED_CONTENT_RE.search(raw):
+            return None
+        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+
+    if aid in ('sortia', 'taxora', 'claria'):
+        if word_count >= 10:
+            return None
+        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+
+    if aid in ('adapta', 'grid'):
+        if word_count >= 8:
+            return None
+        return f"I'd be happy to help {meta['action']}. Could you {meta['example']}?"
+
+    return None
 
 
 def normalize_input(text: str) -> dict[str, Any]:
@@ -489,30 +567,27 @@ def classify_user_intent(
         }
 
     # No document attached and no active document:
-    # Check if user is sending a vague/ambiguous short command or field query without a document
+    # Allow explicit general domain questions (with '?') for non-code-only agents unless referring to missing doc fields
     tokens = re.findall(r'[a-z]+', norm)
     token_set = set(tokens)
     has_doc_field_ref = bool(token_set & DOCUMENT_FIELD_TOKENS)
-    is_short_command = len(tokens) <= 5 and (
-        bool(ACTION_INTENT_RE.search(norm))
-        or has_doc_field_ref
-        or (len(tokens) <= 2 and not raw.endswith('?'))
-    )
-    if is_short_command:
-        return {
-            'intent': 'clarify',
-            'normalized_text': norm,
-            'corrections': norm_info['corrections'],
-            'clarification_message': _clarification_reply(agent_id, 'missing_doc', False, conversation_history),
-        }
 
-    # Longer pasted content (> 5 words) or clear general question
-    if raw.endswith('?') or QUESTION_LEAD_RE.match(norm):
+    if (raw.endswith('?') or QUESTION_LEAD_RE.match(norm)) and len(tokens) >= 4 and not has_doc_field_ref:
+        # Even for questions, ALLY should answer WCAG questions in chat, not audit prose
         return {
             'intent': 'qa',
             'normalized_text': norm,
             'corrections': norm_info['corrections'],
             'clarification_message': None,
+        }
+
+    domain_err = _check_domain_input_fit(raw, norm, agent_id)
+    if domain_err:
+        return {
+            'intent': 'clarify',
+            'normalized_text': norm,
+            'corrections': norm_info['corrections'],
+            'clarification_message': domain_err,
         }
 
     return {
