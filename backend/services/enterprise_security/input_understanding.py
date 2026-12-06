@@ -417,13 +417,14 @@ def is_gibberish_or_random(text: str) -> bool:
 
 
 def build_domain_scope_instruction(agent_id: str) -> str:
-    """Return a concise scope boundary instruction keeping conversational replies strictly within the agent's use case."""
+    """Return a concise scope boundary instruction keeping conversational replies strictly within the agent's role."""
     meta = AGENT_DESCRIPTIONS.get((agent_id or 'claria').lower(), AGENT_DESCRIPTIONS['claria'])
     return (
-        f"\n\n[DOMAIN SCOPE — Stay strictly within {meta['name']}'s use case: {meta['action']}. "
+        f"\n\n[ROLE BOUNDARY — Stay strictly within your role as {meta['name']}: {meta['action']}. "
         f"Answer ONLY if the message relates to {meta['name']}, its capabilities, security/privacy handling, or an active/uploaded document. "
-        f"If the user's message is off-topic or unrelated to this use case (e.g., general trivia, weather, sports, jokes, unrelated coding, or personal chat), "
-        f"politely decline in 1-2 sentences and redirect them to {meta['example']}.]"
+        f"If the user's message is off-topic (e.g., general trivia, weather, sports, jokes, unrelated coding, or personal chat), "
+        f"politely explain in 1-2 natural sentences that you only help with {meta['action']} (never use the phrase 'use case') "
+        f"and invite them to {meta['example']}.]"
     )
 
 
