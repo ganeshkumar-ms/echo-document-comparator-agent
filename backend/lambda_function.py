@@ -159,6 +159,20 @@ def lambda_handler(event, context):
     if method == 'OPTIONS':
         return {'statusCode': 200, 'headers': CORS_HEADERS, 'body': ''}
 
+    if method == 'POST' and enforce_payload_and_ip_guard is not None:
+        _src_ip = (event.get('requestContext') or {}).get('http', {}).get('sourceIp') or 'unknown'
+        _raw_len = len(event.get('body') or '')
+        _hdrs = {str(k).lower(): str(v).lower() for k, v in (event.get('headers') or {}).items()}
+        _max_chars = 25_000_000 if 'multipart/form-data' in _hdrs.get('content-type', '') else 60_000
+        _ip_guard_rej = enforce_payload_and_ip_guard(_src_ip, _raw_len, max_chars=_max_chars)
+        if _ip_guard_rej:
+            return _json_response(_ip_guard_rej.get('status_code', 429), {
+                'type': 'chat',
+                'rejected': True,
+                'message': _ip_guard_rej['message'],
+                'guardrails': {'status': 'BLOCKED', 'triggered_rule': _ip_guard_rej['reason']},
+            })
+
     if method == 'GET' and raw_path in ('/api/health', '/health'):
         return _json_response(200, {'status': 'healthy', 'service': 'ECHO DOCUMENT COMPARATOR'})
 
