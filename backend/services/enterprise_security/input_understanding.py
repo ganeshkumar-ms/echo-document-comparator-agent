@@ -139,7 +139,8 @@ ACTION_INTENT_RE = re.compile(
     r'compassionate|reassuring|supportive|polite|respectful|friendly|friendlier|'
     r'conversational|concise|shorter|brief|clearer|plain\s+english|make\s+it|'
     r'want\s+it|change\s+the|less\s+harsh|not\s+harsh|too\s+harsh|refine|'
-    r'convert|format|translate|adapt|migrate|reclassify|retag|re-audit|export'
+    r'convert|format|translate|adapt|migrate|reclassify|retag|re-audit|export|'
+    r'proceed|go\s+ahead|continue|keep\s+(?:it|same|as\s+is)|do\s+it'
     r')\b',
     re.IGNORECASE,
 )
