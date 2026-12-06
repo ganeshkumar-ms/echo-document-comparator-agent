@@ -207,6 +207,8 @@ def scan_and_redact_output(output_payload: Any) -> Tuple[Any, List[str]]:
             for r in red:
                 if r not in found:
                     found.append(r)
+            if re.search(r"<\s*(?:script|iframe|object|embed)\b|javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=", cleaned, re.I):
+                cleaned = sanitize_html_output(cleaned)
             return cleaned
         if isinstance(val, list):
             return [_walk(x) for x in val]
