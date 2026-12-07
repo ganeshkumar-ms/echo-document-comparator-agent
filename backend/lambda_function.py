@@ -28,11 +28,35 @@ CORS_HEADERS = {
 }
 
 
+import uuid as _uuid
+
+_CURRENT_TRACE_ID = ''
+
+
+def _init_request_trace(event: dict, context) -> str:
+    global _CURRENT_TRACE_ID
+    hdrs = {str(k).lower(): str(v) for k, v in ((event or {}).get('headers') or {}).items()}
+    incoming = (hdrs.get('x-trace-id') or '').strip()
+    aws_id = str(getattr(context, 'aws_request_id', '') or '').strip()
+    _CURRENT_TRACE_ID = incoming or aws_id or _uuid.uuid4().hex[:12].upper()
+    return _CURRENT_TRACE_ID
+
+
 def _json_response(status_code: int, payload: dict) -> dict:
+    body_obj = dict(payload) if isinstance(payload, dict) else payload
+    trace_id = (body_obj.get('trace_id') if isinstance(body_obj, dict) else None) or _CURRENT_TRACE_ID or _uuid.uuid4().hex[:12].upper()
+    if isinstance(body_obj, dict) and not body_obj.get('trace_id'):
+        body_obj['trace_id'] = trace_id
+    print(f"[TRACE] trace_id={trace_id} status={status_code}")
     return {
         'statusCode': status_code,
-        'headers': {**CORS_HEADERS, 'Content-Type': 'application/json'},
-        'body': json.dumps(payload),
+        'headers': {
+            **CORS_HEADERS,
+            'Access-Control-Expose-Headers': 'X-Trace-Id',
+            'X-Trace-Id': str(trace_id),
+            'Content-Type': 'application/json',
+        },
+        'body': json.dumps(body_obj),
     }
 
 
@@ -143,6 +167,7 @@ except Exception:
 
 
 def lambda_handler(event, context):
+    _init_request_trace(event, context)
     method = (
         event.get('requestContext', {}).get('http', {}).get('method')
         or event.get('httpMethod')
