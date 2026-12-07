@@ -597,7 +597,7 @@ export default function App() {
           },
           preparedDocs[0],
         ]
-      } else if (preparedDocs.length === 0 && /\b(retry|try again|re-?compare|re-?analyze|redo|more specific|be more specific|more detail|deeper)\b/i.test(text)) {
+      } else if (preparedDocs.length === 0) {
         const lastMultiUser = [...baseMessages].reverse().find(m => m.role === 'user' && Array.isArray(m.docs) && m.docs.some(d => d.extractedText || d.s3Key))
         if (lastMultiUser) {
           apiDocuments = lastMultiUser.docs
@@ -618,15 +618,6 @@ export default function App() {
             },
           ]
         }
-      } else if (preparedDocs.length === 0 && priorFile1Doc && text.length > 20) {
-        apiDocuments = [
-          {
-            name: priorFile1Doc.name,
-            version_label: priorFile1Doc.versionLabel || 'Doc 1',
-            extracted_text: priorFile1Doc.extractedText,
-            s3_key: priorFile1Doc.s3Key,
-          },
-        ]
       }
 
       const historyPayload = baseMessages.slice(-8).map(m => ({
@@ -689,7 +680,7 @@ export default function App() {
         const target = prev.find(s => s.id === sessionId)
         if (!target) return prev
         const updatedMsgs = target.messages.map(m =>
-          m.id === userMsg.id && resolvedViewerDocs.length > 0
+          m.id === userMsg.id && localDocMeta.length > 0 && resolvedViewerDocs.length > 0
             ? { ...m, docs: resolvedViewerDocs }
             : m
         )
