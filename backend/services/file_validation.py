@@ -202,7 +202,7 @@ def validate_file_pre_extract(
     # 1b. Active HTML / JavaScript XSS payload check (allows legitimate .html/.htm/.xhtml UI pages while blocking XSS vectors)
     if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
         head_txt = data[:65536].decode('utf-8', errors='ignore')
-        _xss_sink = r'\b(?:document\.cookie|localStorage|sessionStorage|eval|Function|XMLHttpRequest|sendBeacon|document\.write)\b|\b(?:alert|confirm|prompt|fetch)\s*\(|window\.location\s*='
+        _xss_sink = r'\b(?:document\.cookie|navigator\.sendBeacon)\b|\b(?:eval|alert|confirm|prompt|document\.write)\s*\(|\bnew\s+Function\s*\(|window\.location\s*='
         if ext in ('.html', '.htm', '.xhtml'):
             has_js_uri = bool(re.search(r'javascript\s*:', head_txt, re.I))
             has_xss_handler = bool(re.search(
