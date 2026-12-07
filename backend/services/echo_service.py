@@ -813,7 +813,7 @@ def compare_or_chat(
                 'guardrails': d_guard.get('guardrails'),
                 'rejected': True,
             }
-        d['text'] = d_guard.get('sanitized_text', d.get('text', ''))
+        d['text'] = re.sub(r'</?\s*untrusted_document_data\b[^>]*>\s*', '', d_guard.get('sanitized_text', d.get('text', '')), flags=re.IGNORECASE).strip()
         active_guard = d_guard
         for rf in (d_guard.get('risk_flags') or []):
             if rf not in merged_risk_flags:
