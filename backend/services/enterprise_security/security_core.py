@@ -977,14 +977,22 @@ def install_bedrock_guardrail_hook() -> bool:
                 ic["temperature"] = 0.0
                 ic.pop("topP", None)
                 updated["inferenceConfig"] = ic
-                # 2. Append universal zero-hallucination accuracy directive to system prompt
-                sys_blocks = list(updated.get("system") or [])
-                if not any(_ACCURACY_SYSTEM_DIRECTIVE in str(b.get("text", "")) for b in sys_blocks if isinstance(b, dict)):
-                    sys_blocks.append({"text": _ACCURACY_SYSTEM_DIRECTIVE})
-                updated["system"] = sys_blocks
+                # Detect raw binary document/image OCR extraction calls (no <untrusted_document_data> wrapper yet)
+                _msgs_chk = updated.get("messages") or []
+                _is_binary_ocr = any(
+                    isinstance(b, dict) and ("document" in b or "image" in b)
+                    for m in _msgs_chk if isinstance(m, dict)
+                    for b in (m.get("content") or [])
+                )
+                # 2. Append universal zero-hallucination accuracy directive to system prompt (skip on raw OCR calls so model does not echo XML tags)
+                if not _is_binary_ocr:
+                    sys_blocks = list(updated.get("system") or [])
+                    if not any(_ACCURACY_SYSTEM_DIRECTIVE in str(b.get("text", "")) for b in sys_blocks if isinstance(b, dict)):
+                        sys_blocks.append({"text": _ACCURACY_SYSTEM_DIRECTIVE})
+                    updated["system"] = sys_blocks
                 # 3. Attach managed Bedrock Guardrail scoped strictly to user input (guardContent)
                 #    so trusted agent system prompts are never false-flagged as PROMPT_ATTACK.
-                if gid and "guardrailConfig" not in updated:
+                if gid and not _is_binary_ocr and "guardrailConfig" not in updated:
                     msgs = updated.get("messages")
                     has_guard_content = False
                     if isinstance(msgs, list):
