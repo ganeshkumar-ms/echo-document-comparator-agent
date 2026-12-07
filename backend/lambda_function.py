@@ -193,7 +193,8 @@ def lambda_handler(event, context):
         _raw_body = event.get('body') or ''
         _is_file_req = (
             'multipart/form-data' in _hdrs.get('content-type', '')
-            or any(k in _raw_body for k in ('"file_content_b64"', '"image_b64"', '"file_b64"', '"files"', '"documents"', '"content_base64"', '"extracted_text"', '"s3_key"', '"data:image/', '"content_b64"', '"file"'))
+            or bool(event.get('isBase64Encoded'))
+            or any(k in _raw_body for k in ('"file_content_base64"', '"file_content_b64"', '"image_b64"', '"file_b64"', '"files"', '"documents"', '"content_base64"', '"extracted_text"', '"s3_key"', '"data:image/', '"content_b64"', '"file_name"', '"file"'))
         )
         _max_chars = 25_000_000 if _is_file_req else 60_000
         _ip_guard_rej = enforce_payload_and_ip_guard(_src_ip, _raw_len, max_chars=_max_chars)
