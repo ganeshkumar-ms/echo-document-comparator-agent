@@ -9,8 +9,8 @@ async function safeFetch(url, options = {}) {
       bodyBytes += (val && typeof val === 'object' && typeof val.size === 'number') ? val.size : new Blob([String(val)]).size;
     }
   }
-  if (bodyBytes > 6 * 1024 * 1024) {
-    throw new Error('File or input exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file under 6 MB.');
+  if (bodyBytes > 5.5 * 1024 * 1024) {
+    throw new Error('This file exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file.');
   }
   let res;
   try {
@@ -22,7 +22,10 @@ async function safeFetch(url, options = {}) {
     if (err && err.name === 'AbortError') {
       throw new Error('Request timed out before the server responded. Try a smaller file or shorter prompt.');
     }
-    throw new Error('Unable to connect right now. Please check your internet connection or try a file under 6 MB.');
+    if (bodyBytes > 4 * 1024 * 1024 || (typeof FormData !== 'undefined' && body instanceof FormData)) {
+      throw new Error('This file exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file.');
+    }
+    throw new Error('Unable to connect right now. Please check your internet connection and try again.');
   }
 
   const ct = (res.headers.get('content-type') || '').toLowerCase();
