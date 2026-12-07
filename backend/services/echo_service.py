@@ -750,9 +750,21 @@ def _enrich_bedrock_comparison(parsed: dict, fallback_comp: dict) -> dict:
             res['changes'] = enriched_changes
             crit_cnt = sum(1 for c in enriched_changes if c['severity'] == 'CRITICAL')
             high_cnt = sum(1 for c in enriched_changes if c['severity'] == 'HIGH')
+            added_cnt = sum(
+                1 for c in enriched_changes
+                if c['change_type'].lower() == 'added' or str(c.get('previous_text', '')).lower().startswith('not present')
+            )
+            removed_cnt = sum(
+                1 for c in enriched_changes
+                if c['change_type'].lower() == 'removed' or str(c.get('new_text', '')).lower().startswith('removed in')
+            )
+            modified_cnt = max(0, len(enriched_changes) - added_cnt - removed_cnt)
             res['metrics']['total_changes'] = len(enriched_changes)
             res['metrics']['critical_impact'] = crit_cnt
             res['metrics']['high_impact'] = high_cnt + crit_cnt
+            res['metrics']['added_count'] = added_cnt
+            res['metrics']['removed_count'] = removed_cnt
+            res['metrics']['modified_count'] = modified_cnt
             res['inventory']['total_changes'] = len(enriched_changes)
             res['inventory']['critical_changes'] = crit_cnt
             res['inventory']['high_changes'] = high_cnt
