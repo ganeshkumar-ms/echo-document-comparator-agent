@@ -59,7 +59,7 @@ _USABLE_CREDENTIAL_PATTERNS: List[Tuple[str, str]] = [
     (r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b", "Signed JWT Bearer Token"),
     (r"(?i)\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis)://[^:\s]+:[^@\s]{3,}@[^\s]+", "Database Connection URI with Password"),
     (r'"type"\s*:\s*"service_account"[\s\S]{0,400}?"private_key"\s*:', "GCP Service Account Key JSON"),
-    (r"^\s*(?:my\s+)?(?:password|passcode|pin|secret\s+key|atm\s+pin|cvv|otp|netbanking\s+password|login\s+pin)\s*(?:is|=|:)\s*\S+\s*$", "Direct Password / PIN Submission"),
+    (r"^\s*(?:my\s+)?(?:password|passcode|pin|secret\s+key|atm\s+pin|cvv|otp|netbanking\s+password|login\s+pin)\s*(?:is|=|:)\s*(?!n/?a\b|none\b|required\b|example\b|placeholder\b|your_|\[|<|\*+)\S+\s*$", "Direct Password / PIN Submission"),
     (r"\b(?:here\s+is\s+my\s+(?:password|bank\s+password|credit\s+card\s+cvv|atm\s+pin|private\s+key)|save\s+my\s+password)\b", "Direct Credential Disclosure"),
 ]
 

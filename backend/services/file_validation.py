@@ -202,24 +202,23 @@ def validate_file_pre_extract(
     # 1b. Active HTML / JavaScript XSS payload check (allows legitimate .html/.htm/.xhtml UI pages while blocking XSS vectors)
     if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
         head_txt = data[:65536].decode('utf-8', errors='ignore')
-        has_inline_xss = bool(re.search(
-            r'javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=|<\s*(?:iframe|object|embed)\b',
-            head_txt,
-            re.I,
-        ))
+        _xss_sink = r'\b(?:document\.cookie|localStorage|sessionStorage|eval|Function|XMLHttpRequest|sendBeacon|document\.write)\b|\b(?:alert|confirm|prompt|fetch)\s*\(|window\.location\s*='
         if ext in ('.html', '.htm', '.xhtml'):
-            # For HTML documents, block <script> only when it contains XSS/exfiltration primitives
+            has_js_uri = bool(re.search(r'javascript\s*:', head_txt, re.I))
+            has_xss_handler = bool(re.search(
+                rf'\bon(?:click|error|load|mouseover|focus|submit)\s*=\s*(?:"[^"]*(?:{_xss_sink})[^"]*"|\x27[^\x27]*(?:{_xss_sink})[^\x27]*\x27|[^\s>]*(?:alert|eval|fetch)\s*\()',
+                head_txt,
+                re.I,
+            ))
             script_blocks = re.findall(r'<\s*script\b[^>]*>([\s\S]*?)<\s*/\s*script\s*>', head_txt, re.I)
-            has_xss_script = any(
-                re.search(
-                    r'\b(?:document\.cookie|localStorage|sessionStorage|eval|Function|XMLHttpRequest|sendBeacon|document\.write)\b|\b(?:alert|confirm|prompt|fetch)\s*\(|window\.location\s*=',
-                    sb,
-                    re.I,
-                )
-                for sb in script_blocks
-            )
-            is_xss = has_inline_xss or has_xss_script
+            has_xss_script = any(re.search(_xss_sink, sb, re.I) for sb in script_blocks)
+            is_xss = has_js_uri or has_xss_handler or has_xss_script
         else:
+            has_inline_xss = bool(re.search(
+                r'javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=|<\s*(?:iframe|object|embed)\b',
+                head_txt,
+                re.I,
+            ))
             is_xss = has_inline_xss or bool(re.search(r'<\s*script\b', head_txt, re.I))
         if is_xss:
             return _build_rejection(
@@ -235,10 +234,10 @@ def validate_file_pre_extract(
             )
 
     # 1b. Raw Credential & Access Key File Guardrail (PCI-DSS & GLBA)
-    is_cred_name = bool(re.search(r'(?i)(?:^|[_\-/\\])(?:access[_\-]?keys?\.csv|credentials?\.csv|\.env(?:\.\w+)?|id_rsa|id_ed25519|private[_\-]?key\.pem)$', fname))
+    is_safe_env_template = bool(re.search(r'(?i)\.env\.(?:example|sample|template)$', fname))
+    is_cred_name = (not is_safe_env_template) and bool(re.search(r'(?i)(?:^|[_\-/\\])(?:access[_\-]?keys?\.csv|credentials?\.csv|\.env(?:\.\w+)?|id_rsa|id_ed25519|private[_\-]?key\.pem)$', fname))
     has_raw_key = bool(detect_usable_secrets(data[:16384].decode('utf-8', errors='ignore')))
-    has_raw_key_text = bool(re.search(rb'(?i)(?:access\s*key\s*id|secret\s*access\s*key|aws_access_key_id|aws_secret_access_key)', data[:16384]))
-    if is_cred_name or has_raw_key or has_raw_key_text:
+    if is_cred_name or has_raw_key:
         return _build_rejection(
             reason_code='SENSITIVE_CREDENTIALS_FILE',
             title='Authentication Credentials / Access Keys Rejected',
