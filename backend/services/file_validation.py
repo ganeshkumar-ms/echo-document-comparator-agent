@@ -199,10 +199,29 @@ def validate_file_pre_extract(
             policy=pol,
         )
 
-    # 1b. Active HTML / JavaScript XSS payload blocked in non-code agents
+    # 1b. Active HTML / JavaScript XSS payload check (allows legitimate .html/.htm/.xhtml UI pages while blocking XSS vectors)
     if ext in ('.html', '.htm', '.svg', '.xhtml', '.txt', '.md', '.xml'):
         head_txt = data[:65536].decode('utf-8', errors='ignore')
-        if re.search(r'<\s*(?:script|iframe|object|embed)\b|javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=', head_txt, re.I):
+        has_inline_xss = bool(re.search(
+            r'javascript\s*:|\bon(?:click|error|load|mouseover|focus|submit)\s*=|<\s*(?:iframe|object|embed)\b',
+            head_txt,
+            re.I,
+        ))
+        if ext in ('.html', '.htm', '.xhtml'):
+            # For HTML documents, block <script> only when it contains XSS/exfiltration primitives
+            script_blocks = re.findall(r'<\s*script\b[^>]*>([\s\S]*?)<\s*/\s*script\s*>', head_txt, re.I)
+            has_xss_script = any(
+                re.search(
+                    r'\b(?:document\.cookie|localStorage|sessionStorage|eval|Function|XMLHttpRequest|sendBeacon|document\.write)\b|\b(?:alert|confirm|prompt|fetch)\s*\(|window\.location\s*=',
+                    sb,
+                    re.I,
+                )
+                for sb in script_blocks
+            )
+            is_xss = has_inline_xss or has_xss_script
+        else:
+            is_xss = has_inline_xss or bool(re.search(r'<\s*script\b', head_txt, re.I))
+        if is_xss:
             return _build_rejection(
                 reason_code='ACTIVE_XSS_SCRIPT_BLOCKED',
                 title='Active HTML / JavaScript XSS Blocked',
