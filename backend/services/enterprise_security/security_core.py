@@ -311,7 +311,11 @@ def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
     if not (os.environ.get("AWS_LAMBDA_FUNCTION_NAME") or os.environ.get("ENABLE_ML_PROMPT_GUARDRAIL")):
         return None
     gid = os.environ.get("BEDROCK_GUARDRAIL_ID", "").strip()
-    if not gid or len((text or "").strip()) < 8:
+    raw_ml = (text or "").strip()
+    if not gid or len(raw_ml) < 8:
+        return None
+    # Skip ML PROMPT_ATTACK classifier on pasted HTML/markup/multi-line documents (deterministic regex/encoding checks still apply)
+    if "\n" in raw_ml or re.search(r"<\s*(?:!doctype|html|body|head|form|div|table|xml|svg)\b", raw_ml, re.I):
         return None
     try:
         if _ML_GUARDRAIL_CLIENT is None:
