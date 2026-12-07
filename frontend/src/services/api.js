@@ -1,5 +1,17 @@
 // Friendly API & Guardrail Error Wrapper
 async function safeFetch(url, options = {}) {
+  const body = options?.body;
+  let bodyBytes = 0;
+  if (typeof body === 'string') {
+    bodyBytes = new Blob([body]).size;
+  } else if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    for (const val of body.values()) {
+      bodyBytes += (val && typeof val === 'object' && typeof val.size === 'number') ? val.size : new Blob([String(val)]).size;
+    }
+  }
+  if (bodyBytes > 6 * 1024 * 1024) {
+    throw new Error('File or input exceeds the 6 MB upload limit and cannot be accepted. Please upload a smaller file under 6 MB.');
+  }
   let res;
   try {
     res = await fetch(url, options);
@@ -10,7 +22,7 @@ async function safeFetch(url, options = {}) {
     if (err && err.name === 'AbortError') {
       throw new Error('Request timed out before the server responded. Try a smaller file or shorter prompt.');
     }
-    throw new Error('Could not reach the agent API (network/CORS block or payload exceeds 6 MB). Keep uploads under 6 MB or verify the backend is running.');
+    throw new Error('Unable to connect right now. Please check your internet connection or try a file under 6 MB.');
   }
 
   const ct = (res.headers.get('content-type') || '').toLowerCase();
