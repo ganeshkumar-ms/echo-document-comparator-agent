@@ -441,6 +441,48 @@ def _extract_heading(seg: str, default: str) -> str:
     return default
 
 
+def _line_token_similarity(a: str, b: str) -> float:
+    """Compute normalized similarity between two lines, ignoring leading list numbering."""
+    clean_a = re.sub(r'^\s*(?:\d+[\.\):]?|[a-zA-Z][\.\)]|[-•*])\s*', '', (a or '').lower()).strip()
+    clean_b = re.sub(r'^\s*(?:\d+[\.\):]?|[a-zA-Z][\.\)]|[-•*])\s*', '', (b or '').lower()).strip()
+    if not clean_a or not clean_b:
+        return 0.0
+    toks_a = set(re.findall(r'[a-z0-9]{2,}', clean_a))
+    toks_b = set(re.findall(r'[a-z0-9]{2,}', clean_b))
+    jaccard = (len(toks_a & toks_b) / len(toks_a | toks_b)) if (toks_a and toks_b) else 0.0
+    seq = difflib.SequenceMatcher(None, clean_a, clean_b).ratio()
+    return max(jaccard, seq * 0.85)
+
+
+def _expand_replace_opcodes(lines1: list, lines2: list, opcodes: list):
+    """Split multi-line or unrelated replace blocks into matched modifications plus separate removals/additions."""
+    expanded = []
+    for tag, i1, i2, j1, j2 in opcodes:
+        if tag != 'replace':
+            expanded.append((tag, i1, i2, j1, j2))
+            continue
+        used_j = set()
+        for ii in range(i1, i2):
+            best_j = None
+            best_sim = 0.0
+            for jj in range(j1, j2):
+                if jj in used_j:
+                    continue
+                sim = _line_token_similarity(lines1[ii], lines2[jj])
+                if sim > best_sim:
+                    best_sim = sim
+                    best_j = jj
+            if best_j is not None and best_sim >= 0.35:
+                used_j.add(best_j)
+                expanded.append(('replace', ii, ii + 1, best_j, best_j + 1))
+            else:
+                expanded.append(('delete', ii, ii + 1, j1, j1))
+        for jj in range(j1, j2):
+            if jj not in used_j:
+                expanded.append(('insert', i2, i2, jj, jj + 1))
+    return expanded
+
+
 def _build_bulk_collection_comparison(docs: list, relationships: dict, mode: dict, clean_msg: str) -> dict:
     """Deterministic, high-fidelity bulk comparison generating evolution timeline, matrix, and materiality engine."""
     n = len(docs)
@@ -476,7 +518,7 @@ def _build_bulk_collection_comparison(docs: list, relationships: dict, mode: dic
         lines2 = [l.strip() for l in doc2.get('text', '').splitlines() if l.strip()]
         matcher = difflib.SequenceMatcher(None, lines1, lines2)
 
-        for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        for tag, i1, i2, j1, j2 in _expand_replace_opcodes(lines1, lines2, matcher.get_opcodes()):
             if tag == 'equal':
                 continue
             prev_seg = ' '.join(lines1[i1:i2]).strip()
@@ -747,6 +789,25 @@ def _enrich_bedrock_comparison(parsed: dict, fallback_comp: dict) -> dict:
                 'version_pair': str(item.get('version_pair') or res.get('v1_label') + ' vs ' + res.get('v2_label')).strip(),
             })
         if enriched_changes:
+            # Preserve any structurally detected Removed/Added clauses from difflib that Bedrock omitted
+            for fb_item in (fallback_comp.get('changes') or []):
+                fb_type = str(fb_item.get('change_type') or '').lower()
+                if fb_type not in ('removed', 'added'):
+                    continue
+                fb_txt = fb_item.get('previous_text', '') if fb_type == 'removed' else fb_item.get('new_text', '')
+                covered = any(
+                    _line_token_similarity(
+                        fb_txt,
+                        ec.get('previous_text', '') if fb_type == 'removed' else ec.get('new_text', ''),
+                    ) >= 0.45
+                    or _line_token_similarity(fb_txt, ec.get('what_changed', '')) >= 0.45
+                    for ec in enriched_changes
+                )
+                if not covered:
+                    enriched_changes.append({
+                        **fb_item,
+                        'id': f"CHG-{len(enriched_changes) + 1:03d}",
+                    })
             res['changes'] = enriched_changes
             crit_cnt = sum(1 for c in enriched_changes if c['severity'] == 'CRITICAL')
             high_cnt = sum(1 for c in enriched_changes if c['severity'] == 'HIGH')
