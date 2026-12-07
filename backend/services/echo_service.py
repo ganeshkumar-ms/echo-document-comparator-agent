@@ -23,7 +23,7 @@ def get_bedrock_client():
     return boto3.client(
         'bedrock-runtime',
         region_name=os.getenv('AWS_DEFAULT_REGION') or os.getenv('AWS_REGION') or 'us-east-1',
-        config=Config(read_timeout=11, connect_timeout=3, retries={'max_attempts': 1}),
+        config=Config(read_timeout=14, connect_timeout=4, retries={'max_attempts': 0}),
     )
 
 
