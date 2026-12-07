@@ -35,10 +35,12 @@ _CURRENT_TRACE_ID = ''
 
 def _init_request_trace(event: dict, context) -> str:
     global _CURRENT_TRACE_ID
+    from datetime import datetime, timezone
     hdrs = {str(k).lower(): str(v) for k, v in ((event or {}).get('headers') or {}).items()}
     incoming = (hdrs.get('x-trace-id') or '').strip()
-    aws_id = str(getattr(context, 'aws_request_id', '') or '').strip()
-    _CURRENT_TRACE_ID = incoming or aws_id or _uuid.uuid4().hex[:12].upper()
+    aws_id = str(getattr(context, 'aws_request_id', '') or '').strip().replace('-', '')
+    suffix = (aws_id[:6] if aws_id else _uuid.uuid4().hex[:6]).upper()
+    _CURRENT_TRACE_ID = incoming or f"ECH-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{suffix}"
     return _CURRENT_TRACE_ID
 
 
