@@ -70,7 +70,7 @@ def inspect_and_sanitize(text: str, is_document: bool = False, actor: str = "use
         }
 
     # 2. Direct, Indirect & Encoded Prompt Injection Shield
-    inj = detect_prompt_injection(raw)
+    inj = detect_prompt_injection(raw, is_document=is_document)
     if inj:
         record_audit_event(AGENT_ID, "inspect_input", actor=actor, tenant_id=tenant_id, details="Blocked prompt injection attempt", status="BLOCKED")
         return {

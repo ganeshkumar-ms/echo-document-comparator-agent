@@ -342,7 +342,7 @@ def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
     return None
 
 
-def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
+def detect_prompt_injection(text: str, is_document: bool = False) -> Optional[Dict[str, str]]:
     expanded = _decode_obfuscations(text or "")
     for pat in _DIRECT_AND_INDIRECT_INJECTION_PATTERNS:
         m = re.search(pat, expanded, flags=re.IGNORECASE)
@@ -354,9 +354,10 @@ def detect_prompt_injection(text: str) -> Optional[Dict[str, str]]:
     for pat in SEMANTIC_STEERING_PATTERNS:
         if pat.search(text or ''):
             return {'rule': 'Semantic / Multilingual Injection Shield', 'matched': pat.pattern}
-    ml_hit = _detect_ml_prompt_attack(text or "")
-    if ml_hit:
-        return ml_hit
+    if not is_document:
+        ml_hit = _detect_ml_prompt_attack(text or "")
+        if ml_hit:
+            return ml_hit
     return None
 
 
@@ -985,6 +986,7 @@ def install_bedrock_guardrail_hook() -> bool:
                 #    so trusted agent system prompts are never false-flagged as PROMPT_ATTACK.
                 if gid and "guardrailConfig" not in updated:
                     msgs = updated.get("messages")
+                    has_guard_content = False
                     if isinstance(msgs, list):
                         scoped_msgs = []
                         for m in msgs:
@@ -992,17 +994,25 @@ def install_bedrock_guardrail_hook() -> bool:
                                 new_content = []
                                 for block in m["content"]:
                                     if isinstance(block, dict) and "text" in block and "guardContent" not in block:
-                                        new_content.append({"guardContent": {"text": {"text": block["text"]}}})
+                                        if "<untrusted_document_data" in block["text"]:
+                                            # Keep isolated document bodies out of guardContent so formal documents are not false-flagged as PROMPT_ATTACK.
+                                            new_content.append(block)
+                                        else:
+                                            new_content.append({"guardContent": {"text": {"text": block["text"]}}})
+                                            has_guard_content = True
                                     else:
+                                        if isinstance(block, dict) and "guardContent" in block:
+                                            has_guard_content = True
                                         new_content.append(block)
                                 scoped_msgs.append({**m, "content": new_content})
                             else:
                                 scoped_msgs.append(m)
                         updated["messages"] = scoped_msgs
-                    updated["guardrailConfig"] = {
-                        "guardrailIdentifier": gid,
-                        "guardrailVersion": gver,
-                    }
+                    if has_guard_content:
+                        updated["guardrailConfig"] = {
+                            "guardrailIdentifier": gid,
+                            "guardrailVersion": gver,
+                        }
                 api_params = updated
             return orig_make_api_call(self, operation_name, api_params)
 
