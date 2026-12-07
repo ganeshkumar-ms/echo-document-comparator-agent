@@ -314,8 +314,13 @@ def _detect_ml_prompt_attack(text: str) -> Optional[Dict[str, str]]:
     raw_ml = (text or "").strip()
     if not gid or len(raw_ml) < 8:
         return None
-    # Skip ML PROMPT_ATTACK classifier on pasted HTML/markup/multi-line documents (deterministic regex/encoding checks still apply)
-    if "\n" in raw_ml or re.search(r"<\s*(?:!doctype|html|body|head|form|div|table|xml|svg)\b", raw_ml, re.I):
+    # Skip ML PROMPT_ATTACK classifier on pasted HTML/markup/multi-line or structured key-value/financial documents (deterministic regex/encoding checks still apply)
+    if (
+        "\n" in raw_ml
+        or re.search(r"<\s*(?:!doctype|html|body|head|form|div|table|xml|svg)\b", raw_ml, re.I)
+        or len(re.findall(r"\b[A-Za-z][A-Za-z \-]{1,28}:", raw_ml)) >= 2
+        or re.search(r"(?:\$|Rs\.?|INR|€|£)\s*\d", raw_ml)
+    ):
         return None
     try:
         if _ML_GUARDRAIL_CLIENT is None:
