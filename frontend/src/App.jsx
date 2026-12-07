@@ -710,7 +710,7 @@ export default function App() {
       const errMsg = {
         id: `a_${Date.now()}`,
         role: 'assistant',
-        content: `Unable to complete comparison right now: ${err.message || 'Network error'}`,
+        content: `ECHO encountered an error: ${err.message || 'Network error'}`,
       }
       setSessions(prev => {
         const target = prev.find(s => s.id === sessionId)
