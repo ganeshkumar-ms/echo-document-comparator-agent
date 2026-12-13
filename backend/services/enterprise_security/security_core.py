@@ -51,7 +51,7 @@ _RATE_BUCKETS: Dict[str, List[float]] = {}
 _USABLE_CREDENTIAL_PATTERNS: List[Tuple[str, str]] = [
     (r"-----BEGIN\s+(?:RSA\s+|OPENSSH\s+|EC\s+|DSA\s+|PGP\s+)?PRIVATE\s+KEY-----", "PEM / SSH Private Key"),
     (r"(?i)(?:aws_secret_access_key|secret\s*access\s*key)\s*[:=,]\s*['\"]?[A-Za-z0-9/+=]{20,64}", "AWS Secret Access Key"),
-    (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b[\s\S]{0,120}?(?:[A-Za-z0-9/+=]{40}|secret|wJalrXUtnFEMI)", "AWS Access Key + Secret Pair"),
+    (r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b[\s\S]{0,120}?(?:[A-Za-z0-9/+=]{40}|secret)", "AWS Access Key + Secret Pair"),
     (r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{20,}\b", "OpenAI / LLM API Secret Key"),
     (r"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", "GitHub Personal Access Token"),
     (r"\bxox[baprs]-[A-Za-z0-9\-]{15,}\b", "Slack Bot / User Secret Token"),
@@ -536,7 +536,10 @@ def evaluate_bfsi_anomalies(text: str) -> List[Dict[str, Any]]:
         currencies_found.add("USD")
     if re.search(r"(?:\bEUR\b|€\s*\d)", raw):
         currencies_found.add("EUR")
-    if len(currencies_found) > 1 and "exchange rate" not in t_lower and "forex" not in t_lower:
+    if re.search(r"(?:\bGBP\b|£\s*\d)", raw):
+        currencies_found.add("GBP")
+    has_fx_context = any(k in t_lower for k in ("exchange rate", "forex", "fx rate", "currency conversion"))
+    if len(currencies_found) > 1 and not has_fx_context:
         flags.append({
             "flag_code": "CURRENCY_INCONSISTENCY",
             "severity": "MEDIUM",
@@ -830,13 +833,27 @@ def enforce_agent_specific_guardrails(
     if stg == "process" and isinstance(payload, dict):
         if aid == "ADAPTA" and source_text:
             blob = json.dumps(payload)
-            if "$500" in blob and "$500" not in source_text:
-                violations.append({"rule": "ADAPTA_PLACEHOLDER_STRIP", "detail": "Detected ungrounded $500 placeholder not present in source."})
+            # Flag any ungrounded bracketed placeholder tokens not present in source_text
+            for ph_m in re.finditer(r"\[(?:INSERT|AMOUNT|LINK|PORTAL|DATE|PHONE|NUMBER|NAME|URL)[^\]]*\]", blob, re.I):
+                if ph_m.group(0).lower() not in source_text.lower():
+                    violations.append({"rule": "ADAPTA_PLACEHOLDER_STRIP", "detail": f"Detected ungrounded placeholder '{ph_m.group(0)}' not present in source."})
+                    break
+            # Flag any monetary amount in output whose numeric value does not appear in source_text
+            src_nums = {re.sub(r"[^\d.]", "", n).rstrip(".") for n in re.findall(r"\d[\d,]*(?:\.\d{1,2})?", source_text)}
+            for amt_m in re.finditer(r"(?:[$€£₹]|Rs\.?|INR|USD|EUR|GBP)\s*(\d[\d,]*(?:\.\d{1,2})?)", blob, re.I):
+                norm_num = re.sub(r"[^\d.]", "", amt_m.group(1)).rstrip(".")
+                if norm_num and norm_num not in src_nums and norm_num.rstrip("0").rstrip(".") not in {x.rstrip("0").rstrip(".") for x in src_nums}:
+                    violations.append({"rule": "ADAPTA_PLACEHOLDER_STRIP", "detail": f"Detected ungrounded monetary figure '{amt_m.group(0)}' not present in source."})
+                    break
         elif aid == "CLARIA":
             blob = json.dumps(payload).lower()
-            for harsh in ("your negligence", "we will not tolerate"):
-                if harsh in blob:
-                    violations.append({"rule": "CLARIA_NON_COERCIVE_TONE_GUARD", "detail": f"Coercive phrase '{harsh}' leaked into simplified output."})
+            coercive_m = re.search(
+                r"\b(?:your\s+negligence|will\s+not\s+tolerate|final\s+demand|unacceptable\s+delay|you\s+have\s+failed\s+to|legal\s+action\s+will\s+be\s+taken\s+immediately)\b",
+                blob,
+                re.I,
+            )
+            if coercive_m:
+                violations.append({"rule": "CLARIA_NON_COERCIVE_TONE_GUARD", "detail": f"Coercive phrase '{coercive_m.group(0)}' leaked into simplified output."})
         elif aid == "ECHO":
             docs = payload.get("docs") or []
             if len(docs) == 2 and (docs[0] or "").strip() == (docs[1] or "").strip() and payload.get("changes"):
