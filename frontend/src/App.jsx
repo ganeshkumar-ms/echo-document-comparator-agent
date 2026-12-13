@@ -748,7 +748,7 @@ export default function App() {
                 <span>Know the impact.</span>
               </h1>
               <p className="sub">
-                Upload documents — or paste clauses below — to uncover changed deadlines, amounts, obligations, and why every difference matters.
+                Upload documents to uncover changed deadlines, amounts, obligations, and why every difference matters.
               </p>
 
               <div className="promptGlow">
@@ -852,7 +852,7 @@ export default function App() {
                   <div className="card emptyCard">
                     <small>READY TO COMPARE</small>
                     <b>No previous conversations yet</b>
-                    <p>Attach documents or paste clauses above to analyze what changed and why it matters.</p>
+                    <p>Attach documents above to analyze what changed and why it matters.</p>
                   </div>
                 ) : (
                   sessions.slice(0, 3).map(sess => (
@@ -968,7 +968,7 @@ export default function App() {
                       </div>
                       <b style={{ display: 'block', color: '#fff', fontSize: '18px' }}>Start a new version comparison with ECHO</b>
                       <p style={{ fontSize: '14.5px', lineHeight: '1.65', marginTop: '10px', marginBottom: 0 }}>
-                        Attach two or more document versions — or paste clauses below — to detect added, removed, and modified terms along with semantic business impact.
+                        Attach two or more document versions to detect added, removed, and modified terms along with semantic business impact.
                       </p>
                     </div>
                   )}
