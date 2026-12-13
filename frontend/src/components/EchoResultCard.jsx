@@ -538,7 +538,22 @@ ${nextSteps.map(s => `- ${s}`).join('\n')}`
           <ul style={{ margin: 0, paddingLeft: '18px', display: 'grid', gap: '5px' }}>
             {guardrails.risk_flags.map((rf, idx) => (
               <li key={idx}>
-                <strong style={{ color: '#fde68a' }}>{rf.flag_code}</strong>{rf.severity ? ` [${rf.severity}]` : ''}: {rf.description}
+                <strong style={{ color: '#fde68a' }}>{rf.flag_code}</strong>{rf.severity ? ` [${rf.severity}]` : ''}
+                {rf.document ? (
+                  <span style={{
+                    marginLeft: '6px',
+                    padding: '1px 7px',
+                    borderRadius: '999px',
+                    fontSize: '10.5px',
+                    fontWeight: 600,
+                    background: 'rgba(56, 189, 248, 0.14)',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    color: '#7dd3fc',
+                  }}>
+                    📄 {rf.document}
+                  </span>
+                ) : null}
+                : {rf.description}
                 {rf.evidence ? <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>Evidence: {rf.evidence}</div> : null}
               </li>
             ))}

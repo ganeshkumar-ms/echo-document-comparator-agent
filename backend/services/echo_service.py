@@ -875,9 +875,33 @@ def compare_or_chat(
         }
     clean_msg = msg_guard.get('sanitized_text', clean_msg)
 
-    merged_risk_flags = list(msg_guard.get('risk_flags') or [])
+    merged_risk_flags = []
+    flag_index: dict[tuple[str, str], dict] = {}
+
+    def _add_risk_flag(rf: dict, source_doc: str) -> None:
+        if not isinstance(rf, dict):
+            return
+        key = (str(rf.get('flag_code') or ''), str(rf.get('evidence') or ''))
+        if key in flag_index:
+            existing = flag_index[key]
+            doc_list_rf = existing.setdefault('documents', [])
+            if source_doc and source_doc not in doc_list_rf:
+                doc_list_rf.append(source_doc)
+                existing['document'] = ', '.join(doc_list_rf)
+            return
+        tagged = dict(rf)
+        if source_doc:
+            tagged['document'] = source_doc
+            tagged['documents'] = [source_doc]
+        flag_index[key] = tagged
+        merged_risk_flags.append(tagged)
+
+    for rf in (msg_guard.get('risk_flags') or []):
+        _add_risk_flag(rf, 'Chat Message' if docs else '')
+
     active_guard = msg_guard
-    for d in docs:
+    for doc_idx, d in enumerate(docs, 1):
+        doc_label = d.get('filename') or d.get('name') or f'Document {doc_idx}'
         d_guard = guardrail_service.inspect_and_sanitize(d.get('text', ''), is_document=True)
         if d_guard.get('blocked'):
             return {
@@ -889,8 +913,7 @@ def compare_or_chat(
         d['text'] = re.sub(r'</?\s*untrusted_document_data\b[^>]*>\s*', '', d_guard.get('sanitized_text', d.get('text', '')), flags=re.IGNORECASE).strip()
         active_guard = d_guard
         for rf in (d_guard.get('risk_flags') or []):
-            if rf not in merged_risk_flags:
-                merged_risk_flags.append(rf)
+            _add_risk_flag(rf, doc_label)
     effective_guardrails = dict(active_guard.get('guardrails') or {"status": "PASSED", "pci_dss_sanitized": True})
     if merged_risk_flags:
         effective_guardrails['risk_flags'] = merged_risk_flags
