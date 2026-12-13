@@ -1,3 +1,4 @@
+import { ResultErrorBoundary } from './ErrorBoundary.jsx'
 import React, { useState, useMemo, useRef } from 'react'
 
 function formatInlineBold(text) {
@@ -1399,10 +1400,18 @@ ${nextSteps.map(s => `- ${s}`).join('\n')}`
   )
 }
 
-export default function EchoResultCard(props) {
+function _SafeWrapped_EchoResultCard(props) {
   const g = props?.guardrails || props?.data?.guardrails || props?.data?.guardrail_details?.guardrails;
   if (props?.data?.rejected || props?.data?.rejection_details || props?.data?.guardrail_status === 'BLOCKED' || props?.data?.guardrail_details?.blocked || g?.status === 'BLOCKED') {
     return <GuardrailAlertCard data={props?.data} guardrails={g} />;
   }
   return <_InnerEchoResultCard {...props} />;
+}
+
+export default function EchoResultCard(props) {
+  return (
+    <ResultErrorBoundary data={props?.data || props?.result}>
+      <_SafeWrapped_EchoResultCard {...props} />
+    </ResultErrorBoundary>
+  )
 }
