@@ -1,3 +1,4 @@
+import { ACCEPT_ATTR, guardSingleFile, guardFileList } from './utils/filePolicy.js'
 import React, { Component, useEffect, useMemo, useRef, useState } from 'react'
 import EchoSidebar from './components/EchoSidebar'
 import EchoResultCard from './components/EchoResultCard'
@@ -424,7 +425,7 @@ export default function App() {
   }, [])
 
   function handleSelectFiles(fileList) {
-    const picked = Array.from(fileList || []).filter(Boolean)
+    const picked = guardFileList(fileList)
     if (!picked.length) return
     setAttachedFiles(prev => {
       if (prev.length + picked.length > 25) {
@@ -761,7 +762,7 @@ export default function App() {
                   <input
                     ref={homeFileRef}
                     className="fileInput"
-                    type="file"
+                    type="file" accept={ACCEPT_ATTR}
                     multiple
                     onChange={e => {
                       handleSelectFiles(e.target.files)
@@ -1175,7 +1176,7 @@ export default function App() {
                       <input
                         ref={chatFileRef}
                         className="fileInput"
-                        type="file"
+                        type="file" accept={ACCEPT_ATTR}
                         multiple
                         onChange={e => {
                           handleSelectFiles(e.target.files)

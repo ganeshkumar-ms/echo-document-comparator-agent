@@ -1,3 +1,4 @@
+import { ACCEPT_ATTR, guardSingleFile, guardFileList } from '../utils/filePolicy.js'
 import React, { useState, useRef } from 'react'
 
 function formatBytes(bytes) {
@@ -42,13 +43,13 @@ export default function BulkComparisonWorkspace({ onClose, onRunComparison }) {
     e.preventDefault()
     setIsDragging(false)
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      addFiles(Array.from(e.dataTransfer.files))
+      addFiles(guardFileList(e.dataTransfer.files))
     }
   }
 
   function handleFileChange(e) {
     if (e.target.files && e.target.files.length > 0) {
-      addFiles(Array.from(e.target.files))
+      addFiles(guardFileList(e.target.files))
     }
     e.target.value = ''
   }
@@ -212,7 +213,7 @@ export default function BulkComparisonWorkspace({ onClose, onRunComparison }) {
             onClick={() => fileInputRef.current?.click()}
           >
             <input
-              type="file"
+              type="file" accept={ACCEPT_ATTR}
               multiple
               ref={fileInputRef}
               onChange={handleFileChange}
