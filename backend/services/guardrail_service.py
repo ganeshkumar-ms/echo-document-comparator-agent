@@ -185,3 +185,9 @@ def enforce_stage_guardrails(stage: str, payload, source_text: str = "") -> Dict
     """Enforces stage-by-stage (ingest | process | output) agent-specific guardrails."""
     from .enterprise_security import enforce_agent_specific_guardrails
     return enforce_agent_specific_guardrails(AGENT_ID, stage, payload, source_text=source_text)
+
+try:
+    from .enterprise_security import install_bedrock_guardrail_hook
+    install_bedrock_guardrail_hook()
+except Exception:
+    pass
